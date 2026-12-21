@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/anaregdesign/searchlight/sdk"
+	"github.com/anaregdesign/searchlight/sdks/go"
 )
 
 const pageSize = 10

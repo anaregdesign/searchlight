@@ -1,4 +1,4 @@
-module github.com/anaregdesign/searchlight/sdk
+module github.com/anaregdesign/searchlight/sdks/go
 
 go 1.26.11
 

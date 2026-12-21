@@ -8,7 +8,7 @@ trap 'chmod -R u+w "$work" && rm -rf -- "$work"' EXIT
 # the exact module from this checkout and verify both consumers' go.sum
 # entries in an isolated cache. Tagged builds use normal Go resolution.
 module=github.com/anaregdesign/searchlight/pb
-version=$(awk -v name="$module" '$1 == name {print $2}' sdk/go.mod)
+version=$(awk -v name="$module" '$1 == name {print $2}' sdks/go/go.mod)
 [[ "$version" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
 if ! git show-ref --verify --quiet "refs/tags/pb/$version"; then
     [[ $(git rev-parse --is-shallow-repository) == false ]] || {
@@ -32,19 +32,20 @@ check_packages() {
     go build "$@"
 }
 
-for module in pb sdk server; do
+for module in pb sdks/go server; do
     echo "Checking standalone $module"
     (
         cd "$module"
         export GOWORK=off
         go mod tidy -diff
         go mod verify
-        go list -deps -test ./... > "$work/$module.deps"
-        if grep -E '^github\.com/clipperhouse/uax29(/|$)' "$work/$module.deps"; then
+        deps="$work/${module##*/}.deps"
+        go list -deps -test ./... > "$deps"
+        if grep -E '^github\.com/clipperhouse/uax29(/|$)' "$deps"; then
             echo "Unexpected Unicode dependency in $module" >&2
             exit 1
         fi
-        if [[ $module == sdk ]] && grep -E '^github\.com/anaregdesign/(hitch|searchlight/server)(/|$)' "$work/sdk.deps"; then
+        if [[ $module == sdks/go ]] && grep -E '^github\.com/anaregdesign/(hitch|searchlight/server)(/|$)' "$deps"; then
             echo 'The SDK must remain independent of Hitch and the Server.' >&2
             exit 1
         fi
@@ -54,4 +55,4 @@ done
 
 echo 'Checking workspace'
 export GOWORK="$PWD/go.work"
-check_packages ./pb/... ./sdk/... ./server/...
+check_packages ./pb/... ./sdks/go/... ./server/...

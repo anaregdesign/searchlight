@@ -22,7 +22,7 @@ benchmark benchmarks benchmarkstoreworkload benchmem benchtime benefit beside be
 beyond big-endian bigram bigrams billionths binary bind binding bindings binds bit blindly
 block block_bytes_read_total blocks bm body boolean boosts both bottlenecks bottom bound
 boundaries boundary bounded bounds branch break breaking breaks bring broke bucket budget
-budgets buf buffer buffers build builder building builds bulk bulkapply bulletins bundled
+budgets buf buffer buffers build builder building builds built bulk bulkapply bulletins bun bundled
 business busy but by byte byte-for-byte bytes c ca cache cache_misses_total cached caches cafe
 café calculations calibrate call caller caller-supplied callers calls can cancel canceled
 cancellation cancelled candidate candidate_dir candidates cannot cap capacity capitalization
@@ -104,7 +104,7 @@ interleave interleaved interleaving intermediates internal internet interpretati
 interrupt interrupted interruption intersecting interval intervals intervening into introduce
 invalid invalid_argument invalidated invalidates inventory inverse inverted investigate
 invisible invocation io ipv is isolate isolated isolation issue issuer issues issuing it
-iterators its itself i̇ japanese job jobs join joiner joinmark joins joint jq json just k
+iterators its itself i̇ japanese javascript job jobs join joiner joinmark joins joint jq js json just k
 katakana keep keeping keeps kept kernel key key-value keyed keys keyspace keyspaces khmer kib
 kind kind-smoke knowledge known knows korean kubeconfig kubectl kubernetes l label labeled
 labels lack lake language language-specific lao large larger last late latency later latest
@@ -128,9 +128,9 @@ move moving ms mtls multi-host multi-id multi-key multi-server multi-stage multi
 multiple multiplicity multiplying must mutable mutate mutation mutations mvcc myanmar n name
 named names namespace narrow narrows natural ndcg nearby nearest necessary need needed needs
 negative neighbor neither nested net network network-free networking networkpolicy networks
-never never-reused new newer newest newline newly next nfkc night nil nine no nodes non-ff
+never never-reused new newer newest newline newly next nfkc night nil nine no node nodes non-ff
 non-prefix non-root none nonempty nor normalization normalized nosuchroute not not_found notes
-nothing notices now number numbered numbers numeric numerically o object obligations
+nothing notices now npm number numbered numbers numeric numerically o object obligations
 observability observable observation observations observe observed observers obsolete obtain
 occupied occupy occurrence occurrences oci octets odd of off official offline offset old
 old-epoch older oldest omit omits omitted omitting on once ondelete one one-character one-phase
@@ -168,7 +168,7 @@ recognizes recompute recomputed recomputes reconcile reconciled reconciles recon
 reconnecting reconstructed reconstructing record recorded records recover recovered recovery
 recreate recreating recreation recycle redelivery redirect refer reference referenced
 references reflected refresh refusal refuse regardless regenerates regex regional
-regionalpairing register registered registers registration registrations regress regression
+regionalpairing register registered registers registration registrations registry regress regression
 reinstall reinstalls reject rejected rejection rejections rejects related release released
 releases releasing relevance relevant remain remaining remains removal removals remove removed
 removes removing rendering renders reopen reopening reopens reordered repair repeat repeatable
@@ -187,13 +187,13 @@ revisions revisit revoke rewrite rewrites rewriting right rightmost risk role ro
 roots rotation roughly round round-01 round-trip rounded rounded-up roundeven rounding rounds
 route routes routing row row-size rows rpc rpc_timeout rpcs rss rule rules run runbook runner
 running runs runtime s safe safely safety same sample sampled samples san sans satisfied
-satisfy satisfying saturate saturated saturation save savings says scalar scale scaled scan
+satisfy satisfying saturate saturated saturation save save-exact savings says scalar scale scaled scan
 scanning scenario scenarios schedulable schedule schedules scheduling schema schema_version
 scope scoped scopes score score_nanos scorenanos scores scoring scrape scrapes scratch script
-script_extensions scriptextensions scripts sdk seal sealed sealing search
+script_extensions scriptextensions scripts sdk sdks seal sealed sealing search
 search_candidates_total search_head_batch search_heads search_lexicon search_project
 search_rank searchable searched searches searchlight searchlight-bench searchlight-hitch
-searchlight-init searchlight-maintain searchlight-rebuild searchlight_active_requests
+searchlight-init searchlight-maintain searchlight-rebuild searchlight-sdk searchlight_active_requests
 searchlight_admission_rejected_total searchlight_analysis_duration_seconds
 searchlight_block_bytes_read_total searchlight_blocks_read_total searchlight_cache_bytes
 searchlight_hitch_calls_in_flight searchlight_hitch_mode
@@ -202,7 +202,7 @@ searchlight_maintenance_duration_seconds searchlight_metrics_listen_addr
 searchlight_phase_duration_seconds_bucket searchlight_rebuild_source
 searchlight_rejected_generations_total searchlight_request_limit searchlight_reserved_bytes
 searchlight_rpc_duration_seconds_bucket searchlight_rpc_duration_seconds_count
-searchlight_test_image searchlight_test_store_subnet searchlight_test_subnet
+searchlight_test_image searchlight_test_node searchlight_test_store_subnet searchlight_test_subnet
 searchlight_tls_metrics_client_uris searchlight_working_limit_bytes searchrequest second
 secondary seconds secret secrets section see seeds seek sees segmentation segmented select
 selected selectedlookup selection selects semantic semantically semantics sending sensitive
@@ -235,7 +235,7 @@ tls_metrics_client_uris to together token tokens tolerance tombstone tombstones 
 tooling tools top topics topology total touching trace traces track tracks traffic trailing
 transaction transactions transfer transit transition transitions translation transliteration
 transport traversal treat tree trees true truncate truncated truncates trust trusted try turkic
-turn twenty twice two two-partition two-phase type typed types u uax ukrainian unambiguous
+turn twenty twice two two-partition two-phase type typed types typescript u uax ukrainian unambiguous
 unary unauthenticated unavailability unavailable uncached uncertain uncertainty unchanged
 unconfirmed undefined under undo unfilled ungranted unicode unicodedata unigram unigrams
 uninstall uninstalls union unique uniqueness unit units unittest unknown unknown_writes_total

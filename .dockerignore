@@ -2,8 +2,8 @@
 !go.work
 !server/
 !server/**
-!sdk/
-!sdk/**
+!sdks/go/go.mod
+!sdks/go/go.sum
 !pb/
 !pb/**
 **/*_test.go

@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"github.com/anaregdesign/searchlight/sdk"
+	"github.com/anaregdesign/searchlight/sdks/go"
 )
 
 // Draw without replacement, repeating the same permutation only when the
