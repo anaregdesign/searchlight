@@ -9,6 +9,7 @@ IDS = [f"GO-{i:02}" for i in range(1, 7)]
 WORD = re.compile(r"[\w]+(?:-[\w]+)*")
 FIXED = set("""API Flashlight Searchlight Whistle Go HTTP ID Lean Node SDK""".split())
 LITERALS = {
+    "Runtime.Ready", "Runtime.Metrics", "Runtime.Drain",
     "*sdk.Client", "go.mod", "sdks/go", "sdks/go/direct", "direct.Open(ctx, config)",
     "Runtime.NewClient", "Runtime.Handler", "http.Handler", "Runtime.Close", "ClientParity",
     "boundary", "parity", "rejection", "accepted", "submissions", "reconcile", "knowledge",
@@ -17,6 +18,7 @@ LITERALS = {
 # Ordinary prose and existing platform vocabulary. Domain terms are taken
 # from the glossary. Only literal spellings in LITERALS are allowed in code.
 PROSE = set("""
+active authorities borrows certificate only owns package releases separately using
 a absence abstract accept access acknowledged across adapter additional admission admitting
 after again allowed alone an and another any application are as asserted assumes assumption
 at audit authenticated authentication authorized automatically background be before behavior
@@ -65,7 +67,7 @@ def check(text, inventory=False):
         for ref in refs.split(", "):
             if ref not in bodies or not re.search(r"(?<!\w)" + re.escape(term) + r"s?(?!\w)", bodies[ref]):
                 raise ValueError(f"Missing use of {term} at {ref}")
-    if keys != {f"GT{i:02}" for i in range(1, 23)}:
+    if keys != {f"GT{i:02}" for i in range(1, 25)}:
         raise ValueError("Missing or unexpected glossary definition")
     labels["statuses"] = labels["status"]
     labels.update({t + "s": labels[t] for t in ("route", "caller", "trace", "submission", "grant")})

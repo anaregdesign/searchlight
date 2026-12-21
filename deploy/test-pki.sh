@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Adapted from Flashlight's test-pki.sh. See LICENSE.flashlight.
-# Two disposable issuers. Never mount a CA signing key in a container.
+# Disposable issuers. Never mount a CA signing key in a container.
 set -euo pipefail
 umask 077
 if [[ $# != 1 ]]; then
@@ -42,6 +42,11 @@ done
 leaf coordinator clientAuth URI:hitch://coordinator/searchlight
 leaf client clientAuth URI:hitch://client/searchlight
 leaf gateway serverAuth "DNS:gateway,URI:hitch://gateway/searchlight"
+
+issuer Sibling
+for role in writer metrics; do
+    leaf "sibling-$role" clientAuth "URI:spiffe://searchlight-fixture/$role"
+done
 
 issuer Searchlight
 leaf server serverAuth "DNS:searchlight,DNS:server,IP:127.0.0.1"

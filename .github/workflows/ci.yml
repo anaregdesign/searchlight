@@ -107,6 +107,9 @@ jobs:
       - name: Check Prometheus and probe contracts
         run: ../scripts/check-operations.sh
 
+      - name: Compare hosting decisions with Lean
+        run: ../scripts/check-hosting.sh
+
       - name: Check specifications and client identities
         run: ../scripts/check-authentication.sh
 

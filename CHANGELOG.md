@@ -1,5 +1,10 @@
 # Changes
 
+## Direct SDK and Server v0.6.0
+
+- [Share an HTTPS listener](docs/hosting.md) through `server/hosting`. Configure Searchlight independently of the host address and serving key. The package verifies Searchlight client trust on every RPC and scrape.
+- Expose readiness, probes and metrics separately in the Direct SDK. Keep the existing standalone commands, service paths, client APIs, cursor and index formats.
+
 ## Direct SDK and Server v0.5.0
 
 - Use one verified client certificate URI for RPCs and metrics. Replace grants with wildcards, credentials, queries or fragments before upgrading. See [authentication](docs/authentication.md).

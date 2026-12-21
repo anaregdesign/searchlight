@@ -1,4 +1,5 @@
-package app
+// Package transport opens the same TLS and Hitch connections for every command.
+package transport
 
 import (
 	"crypto/tls"
@@ -10,20 +11,28 @@ import (
 	"github.com/anaregdesign/searchlight/server/internal/config"
 )
 
-func credentials(files config.TLSFiles) (tls.Certificate, *x509.CertPool, error) {
-	pem, err := os.ReadFile(files.CA)
+func Roots(file string) (*x509.CertPool, error) {
+	pem, err := os.ReadFile(file)
 	if err != nil {
-		return tls.Certificate{}, nil, err
+		return nil, err
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(pem) {
-		return tls.Certificate{}, nil, errors.New("no CA certificates")
+		return nil, errors.New("no CA certificates")
+	}
+	return pool, nil
+}
+
+func credentials(files config.TLSFiles) (tls.Certificate, *x509.CertPool, error) {
+	pool, err := Roots(files.CA)
+	if err != nil {
+		return tls.Certificate{}, nil, err
 	}
 	cert, err := tls.LoadX509KeyPair(files.Certificate, files.Key)
 	return cert, pool, err
 }
 
-func connectHitch(c config.Hitch) (*sdk.Client, error) {
+func ConnectHitch(c config.Hitch) (*sdk.Client, error) {
 	cert, ca, err := credentials(c.TLS)
 	if err != nil {
 		return nil, err
@@ -39,7 +48,7 @@ func connectHitch(c config.Hitch) (*sdk.Client, error) {
 	}
 }
 
-func listenerTLS(files config.TLSFiles, auth tls.ClientAuthType) (*tls.Config, error) {
+func ListenerTLS(files config.TLSFiles, auth tls.ClientAuthType) (*tls.Config, error) {
 	cert, ca, err := credentials(files)
 	if err != nil {
 		return nil, err

@@ -81,7 +81,7 @@ func New(bindings map[string]Binding, key [32]byte, metrics []string, l Limits) 
 func (h *Handler) Drain()         { h.draining.Store(true) }
 func (h *Handler) Draining() bool { return h.draining.Load() }
 
-func (h *Handler) ready(ctx context.Context) bool {
+func (h *Handler) Ready(ctx context.Context) bool {
 	if h.draining.Load() {
 		return false
 	}
@@ -166,17 +166,24 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Operations is intentionally separate from the public service path.
 func (h *Handler) Operations(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/metrics" {
+		h.metrics.ServeHTTP(w, r)
+		return
+	}
+	h.Probes(w, r)
+}
+
+// Metrics returns the protected scrape without exposing health probes.
+func (h *Handler) Metrics() http.Handler { return h.metrics }
+
+func (h *Handler) Probes(w http.ResponseWriter, r *http.Request) {
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && (r.URL.Path == "/livez" || r.URL.Path == "/readyz") {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.URL.Path == "/readyz" && !h.ready(r.Context()) {
+		if r.URL.Path == "/readyz" && !h.Ready(r.Context()) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	if r.URL.Path == "/metrics" {
-		h.metrics.ServeHTTP(w, r)
 		return
 	}
 	http.NotFound(w, r)

@@ -85,7 +85,7 @@ func TestProbeRetryAndDrain(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	b.ready = func(context.Context) error { cancel(); return index.ErrLimit }
-	if h.ready(ctx) || len(h.probes) != 0 {
+	if h.Ready(ctx) || len(h.probes) != 0 {
 		t.Fatal("canceled probe accepted or not released")
 	}
 	b.ready = func(context.Context) error { return nil }
@@ -97,6 +97,26 @@ func TestProbeRetryAndDrain(t *testing.T) {
 		<-h.probes
 	}
 	probe("/readyz", 204)
+	// The deadline and drain flag can change during the final manifest read.
+	for _, drain := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		deadline, _ := ctx.Deadline()
+		b.ready = func(in context.Context) error {
+			if d, ok := in.Deadline(); !ok || !d.Equal(deadline) {
+				t.Error("probe extended caller deadline")
+			}
+			if drain {
+				h.Drain()
+			} else {
+				cancel()
+			}
+			return nil
+		}
+		if h.Ready(ctx) || len(h.probes) != 0 {
+			t.Fatal("final manifest read hid cancellation or drain")
+		}
+		cancel()
+	}
 	h.Drain()
 	probe("/readyz", 503)
 	probe("/livez", 204)
@@ -141,7 +161,7 @@ func TestAdmissionMetricsAndCancellation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("search did not start")
 	}
-	if !h.ready(t.Context()) {
+	if !h.Ready(t.Context()) {
 		t.Fatal("search pool blocked readiness")
 	}
 	for _, path := range []string{search, write} {

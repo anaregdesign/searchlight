@@ -58,6 +58,25 @@ func TestPrivateMetricsRegistries(t *testing.T) {
 	grants := []string{"spiffe://test/metrics"}
 	h := New(bindings, [32]byte{}, grants, Defaults())
 	worker := NewMaintenanceMetrics(bindings, grants)
+	metrics := http.StripPrefix("/searchlight", h.Metrics())
+	for _, tc := range []struct {
+		path, role string
+		want       int
+	}{
+		{"/searchlight/metrics", "metrics", 200},
+		{"/searchlight/metrics", "", 401},
+		{"/searchlight/metrics", "reader", 403},
+		{"/searchlight/readyz", "metrics", 404},
+		{"/searchlight/livez", "metrics", 404},
+	} {
+		if w := sendRequest(metrics, t.Context(), tc.path, tc.role, nil); w.Code != tc.want {
+			t.Errorf("%s %q returned %d", tc.path, tc.role, w.Code)
+		}
+	}
+	denied := New(bindings, [32]byte{}, nil, Defaults()).Metrics()
+	if w := sendRequest(denied, t.Context(), "/metrics", "metrics", nil); w.Code != 403 || w.Body.Len() != 0 {
+		t.Fatal("omitted grant exposed metrics")
+	}
 	for _, path := range []string{"/readyz", "/livez", rpc.SearchlightServiceSearchProcedure} {
 		if got := sendRequest(worker, t.Context(), path, "metrics", nil).Code; got != 404 {
 			t.Errorf("worker %s status %d", path, got)

@@ -157,6 +157,10 @@ The use column identifies the defining requirements. These terms apply across th
 | G127 | mTLS | Mutual verification of client and Server certificates. See [AT01](authentication.md#glossary). | SL-19 |
 | G128 | Application identity | A verified caller URI on Remote, or a URI bound by a trusted host on Direct. | SL-02, SL-19 |
 
+| G129 | Hosting package | The public Go package that prepares Searchlight for a listener owned by a trusted host. See SL-HOST-01 through SL-HOST-06 in the [hosting contract](hosting.md). | SL-19 |
+| G130 | Product trust roots | The client CA certificates selected for Searchlight even when another application shares the same listener. | SL-02, SL-19 |
+| G131 | Probe slot | One of two concurrent checks of all index manifests, held until the check returns. | SL-19 |
+
 ### Exact spellings and scopes
 
 - The RPC identifiers `DescribeIndex`, `Write`, `Get`, `Analyze` and `Search` have the exact input and output meanings in SL-02. Qualified Hitch Get reads a logical key. Status codes and `CommitOutcomeUnknown` are literal outcomes defined at their rejection or uncertainty conditions. Stage labels `building`, `sealed`, `published` and `retired` name the transitions of SL-15 and SL-17.

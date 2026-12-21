@@ -86,6 +86,21 @@ for module in pb sdks/go sdks/go/direct server; do
     )
 done
 
+# Compile the combined consumer as an unrelated module. The server comes
+# from this checkout. Its dependencies follow the same staged or tagged
+# path as the standalone checks above.
+(
+    export GOWORK=off
+    mkdir "$work/consumer"
+    cp scripts/testdata/hosting_test.go "$work/consumer/"
+    go -C "$work/consumer" mod init example.org/searchlight-consumer
+    go -C "$work/consumer" mod edit -require github.com/anaregdesign/searchlight/server@v0.0.0 \
+        -replace "github.com/anaregdesign/searchlight/server=$PWD/server"
+    go -C "$work/consumer" mod tidy
+    go -C "$work/consumer" test -race -count=1 -v -run '^TestServingModule$' | tee "$work/consumer.log"
+    grep -q '^--- PASS: TestServingModule ' "$work/consumer.log"
+)
+
 echo 'Checking workspace'
 export GOWORK="$PWD/go.work"
 check_packages ./pb/... ./sdks/go/... ./sdks/go/direct/... ./server/...

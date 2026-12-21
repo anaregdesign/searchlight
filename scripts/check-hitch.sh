@@ -195,6 +195,23 @@ compose run --rm --no-deps --entrypoint /parity \
     --volume "$SEARCHLIGHT_TEST_DIR/cursor-key:/cursor-key:ro" \
     --env SEARCHLIGHT_TEST_PARITY=1 initialize -test.v -test.run '^TestDirectRemote$' | tee "$work/parity.log"
 grep -q '^--- PASS: TestDirectRemote ' "$work/parity.log"
+# Exercise a public consumer with a listener that also trusts another CA.
+CGO_ENABLED=0 GOOS=linux GOARCH="$(docker version --format '{{.Server.Arch}}')" \
+    go test -c -o "$work/hosting" scripts/testdata/hosting_test.go
+chmod 755 "$work/hosting"
+mounts=()
+for role in writer reader metrics sibling-writer sibling-metrics; do
+    mounts+=(--volume "$SEARCHLIGHT_TEST_DIR/$role:/$role:ro")
+done
+compose run --rm --no-deps --entrypoint /hosting \
+    --volume "$work/hosting:/hosting:ro" "${mounts[@]}" \
+    --volume "$SEARCHLIGHT_TEST_DIR/server:/tls:ro" \
+    --volume "$SEARCHLIGHT_TEST_DIR/cursor-key:/cursor-key:ro" \
+    --env SEARCHLIGHT_TEST_HOSTING=1 --env SEARCHLIGHT_CURSOR_KEY_FILE=/cursor-key \
+    --env SEARCHLIGHT_TLS_CLIENT_CA_FILE=/tls/ca.pem \
+    --env 'SEARCHLIGHT_TLS_METRICS_CLIENT_URIS=["spiffe://searchlight-fixture/metrics"]' \
+    initialize -test.v -test.run '^TestHostedServer$' | tee "$work/hosting.log"
+grep -q '^--- PASS: TestHostedServer ' "$work/hosting.log"
 go test -count=1 -v -run '^TestIntegration$' ./sdks/go
 if [[ ${SEARCHLIGHT_TEST_NODE:-0} == 1 ]]; then
     node sdks/node/test/integration.mjs

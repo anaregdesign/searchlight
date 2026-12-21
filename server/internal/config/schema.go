@@ -11,7 +11,9 @@ const productPrefix = "SEARCHLIGHT_"
 
 // Scope describes which commands actually read a setting in Load.
 const (
-	allCommands = "all commands"
+	allCommands = "all commands and shared hosts"
+	serving     = "searchlight and shared hosts"
+	clients     = "searchlight, shared hosts and continuous searchlight-maintain with metrics enabled"
 	listeners   = "searchlight and continuous searchlight-maintain with metrics enabled"
 )
 
@@ -59,7 +61,7 @@ var (
 	cursorKey = declare(variable[string]{
 		name: "SEARCHLIGHT_CURSOR_KEY_FILE", meaning: "Shared cursor key for all serving replicas",
 		format: "file path to exactly 32 random bytes", example: "/cursor-key", sensitive: true,
-		scope: Server, rule: required, parse: nonempty,
+		scope: serving, rule: required, parse: nonempty,
 	})
 	tlsCert = declare(variable[string]{
 		name: "SEARCHLIGHT_TLS_CERT_FILE", meaning: "Server TLS certificate",
@@ -74,37 +76,37 @@ var (
 	tlsClientCA = declare(variable[string]{
 		name: "SEARCHLIGHT_TLS_CLIENT_CA_FILE", meaning: "CA bundle for incoming client certificates",
 		format: "PEM file path", example: "/tls/ca.pem",
-		scope: listeners, rule: required, parse: nonempty,
+		scope: clients, rule: required, parse: nonempty,
 	})
 	metricsReaders = declare(variable[[]string]{
 		name: "SEARCHLIGHT_TLS_METRICS_CLIENT_URIS", meaning: "Exact client URI grants for /metrics. Omit to deny all",
 		format: "JSON array", example: `["spiffe://example.org/metrics"]`,
-		scope: listeners, rule: optional, parse: grants,
+		scope: clients, rule: optional, parse: grants,
 	})
 	maxSearch = declare(variable[int]{
 		name: "SEARCHLIGHT_MAX_SEARCH", meaning: "Concurrent Search slots",
 		format: "integer 1 to 1024", example: "8",
-		scope: Server, rule: optional, parse: slots, fallback: ptr(direct.DefaultLimits().Search),
+		scope: serving, rule: optional, parse: slots, fallback: ptr(direct.DefaultLimits().Search),
 	})
 	maxWrite = declare(variable[int]{
 		name: "SEARCHLIGHT_MAX_WRITE", meaning: "Concurrent Write slots",
 		format: "integer 1 to 1024", example: "1",
-		scope: Server, rule: optional, parse: slots, fallback: ptr(direct.DefaultLimits().Write),
+		scope: serving, rule: optional, parse: slots, fallback: ptr(direct.DefaultLimits().Write),
 	})
 	maxOther = declare(variable[int]{
 		name: "SEARCHLIGHT_MAX_OTHER", meaning: "Concurrent slots for other RPCs",
 		format: "integer 1 to 1024", example: "8",
-		scope: Server, rule: optional, parse: slots, fallback: ptr(direct.DefaultLimits().Other),
+		scope: serving, rule: optional, parse: slots, fallback: ptr(direct.DefaultLimits().Other),
 	})
 	workingBytes = declare(variable[int64]{
 		name: "SEARCHLIGHT_WORKING_BYTES", meaning: "Per-Server admission budget in bytes",
 		format: "integer of at least 402653184", example: "1073741824",
-		scope: Server, rule: optional, parse: budget, fallback: ptr(direct.DefaultLimits().WorkingBytes),
+		scope: serving, rule: optional, parse: budget, fallback: ptr(direct.DefaultLimits().WorkingBytes),
 	})
 	rpcTimeout = declare(variable[time.Duration]{
 		name: "SEARCHLIGHT_RPC_TIMEOUT", meaning: "RPC timeout subject to earlier request deadlines",
 		format: "Go duration from 1ms to 10m", example: "30s",
-		scope: Server, rule: optional, parse: timeout, fallback: ptr(direct.DefaultLimits().Timeout),
+		scope: serving, rule: optional, parse: timeout, fallback: ptr(direct.DefaultLimits().Timeout),
 	})
 	maintainOnce = declare(variable[bool]{
 		name: "SEARCHLIGHT_MAINTAIN_ONCE", meaning: "Run a single maintenance pass and exit",
