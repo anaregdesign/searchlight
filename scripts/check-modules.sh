@@ -4,27 +4,42 @@ cd -- "$(dirname -- "$0")/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/searchlight-modules.XXXXXXXX")
 trap 'chmod -R u+w "$work" && rm -rf -- "$work"' EXIT
 
-# A new bindings version must be testable before its tag exists. Construct
-# the exact module from this checkout and verify both consumers' go.sum
-# entries in an isolated cache. Tagged builds use normal Go resolution.
-module=github.com/anaregdesign/searchlight/pb
-version=$(awk -v name="$module" '$1 == name {print $2}' sdks/go/go.mod)
-[[ "$version" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
-if ! git show-ref --verify --quiet "refs/tags/pb/$version"; then
+# Stage unpublished first-party versions from this checkout, with checksums
+# isolated from the public module cache. Never include a nested module in
+# its parent's archive. A real tag always uses normal Go verification.
+stage_dependency() {
+    local dir=$1 consumer=$2 name="github.com/anaregdesign/searchlight/$1" version proxy
+    version=$(awk -v name="$name" '$1 == name {print $2}' "$consumer/go.mod")
+    [[ "$version" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+    if git show-ref --verify --quiet "refs/tags/$dir/$version"; then
+        return
+    fi
     [[ $(git rev-parse --is-shallow-repository) == false ]] || {
-        echo 'Fetch all tags before checking a new pb version.' >&2
+        echo "Fetch all tags before checking $dir/$version." >&2
         exit 1
     }
-    proxy="$work/proxy/$module/@v"
+    echo "Staging $dir/$version"
+    echo "$name $version" >> "$work/staged"
+    proxy="$work/proxy/$name/@v"
     mkdir -p "$proxy"
-    cp -R pb "$work/proxy/$module@$version"
-    cp pb/go.mod "$proxy/$version.mod"
+    cp "$dir/go.mod" "$proxy/$version.mod"
     printf '%s\n' "$version" > "$proxy/list"
     printf '{"Version":"%s","Time":"%s"}\n' "$version" "$(git log -1 --format=%cI)" > "$proxy/$version.info"
-    (cd "$work/proxy" && zip -qDr "$proxy/$version.zip" "$module@$version")
-    export GOMODCACHE="$work/modcache" GOFLAGS="${GOFLAGS:-} -modcacherw"
-    export GONOSUMDB="$module" GOPROXY="file://$work/proxy,https://proxy.golang.org,direct"
-fi
+    python3 - "$dir" "$name@$version" "$proxy/$version.zip" <<'PYTHON'
+import os, sys, zipfile
+from pathlib import Path
+base, prefix, filename = sys.argv[1:]
+with zipfile.ZipFile(filename, 'w', zipfile.ZIP_DEFLATED) as z:
+    for root, dirs, files in os.walk(base):
+        dirs[:] = [d for d in dirs if not (Path(root) / d / "go.mod").is_file()]
+        for f in files:
+            path = Path(root) / f
+            if not path.is_symlink():
+                z.write(path, prefix + "/" + path.relative_to(base).as_posix())
+PYTHON
+    export GOMODCACHE="$work/modcache" GOFLAGS="-modcacherw"
+    export GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}$name" GOPROXY="file://$work/proxy,https://proxy.golang.org,direct"
+}
 
 check_packages() {
     go vet "$@"
@@ -32,11 +47,25 @@ check_packages() {
     go build "$@"
 }
 
-for module in pb sdks/go server; do
+: > "$work/staged"
+for module in pb sdks/go sdks/go/direct server; do
+    case $module in
+        sdks/go) stage_dependency pb sdks/go ;;
+        sdks/go/direct) stage_dependency sdks/go sdks/go/direct ;;
+        server) stage_dependency sdks/go/direct server ;;
+    esac
     echo "Checking standalone $module"
     (
         cd "$module"
         export GOWORK=off
+        if [[ ${1:-} == --tidy ]]; then
+            # Refresh only unpublished checksums after editing local sources.
+            while IFS= read -r pair; do
+                awk -v wanted="$pair" '$1 " " $2 != wanted && $1 " " $2 != wanted "/go.mod"' go.sum > "$work/sums"
+                mv "$work/sums" go.sum
+            done < "$work/staged"
+            go mod tidy
+        fi
         go mod tidy -diff
         go mod verify
         deps="$work/${module##*/}.deps"
@@ -49,10 +78,14 @@ for module in pb sdks/go server; do
             echo 'The SDK must remain independent of Hitch and the Server.' >&2
             exit 1
         fi
+        if [[ $module == sdks/go/direct ]] && grep -E '^github\.com/anaregdesign/searchlight/server(/|$)' "$deps"; then
+            echo 'The Direct SDK must remain independent of the Server.' >&2
+            exit 1
+        fi
         check_packages ./...
     )
 done
 
 echo 'Checking workspace'
 export GOWORK="$PWD/go.work"
-check_packages ./pb/... ./sdks/go/... ./server/...
+check_packages ./pb/... ./sdks/go/... ./sdks/go/direct/... ./server/...

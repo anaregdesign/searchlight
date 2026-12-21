@@ -3,7 +3,12 @@ go 1.26.11
 use (
 	./pb
 	./sdks/go
+	./sdks/go/direct
 	./server
 )
 
 replace github.com/anaregdesign/searchlight/pb v0.1.0 => ./pb
+
+replace github.com/anaregdesign/searchlight/sdks/go v0.3.0 => ./sdks/go
+
+replace github.com/anaregdesign/searchlight/sdks/go/direct v0.3.0 => ./sdks/go/direct

@@ -1,0 +1,124 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	pb "github.com/anaregdesign/searchlight/pb/searchlight/v1"
+	rpc "github.com/anaregdesign/searchlight/pb/searchlight/v1/searchlightv1connect"
+	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/index"
+	"github.com/prometheus/client_golang/prometheus"
+	"google.golang.org/protobuf/proto"
+)
+
+type reportingBackend struct {
+	*probeBackend
+	age uint64
+}
+
+func (b *reportingBackend) Stats() map[string]uint64 {
+	return map[string]uint64{"cache_hits_total": 2, "stage_idle_seconds": b.age, "private": 10}
+}
+
+func (b *reportingBackend) RegisterMetrics(reg prometheus.Registerer) {
+	registered := prometheus.NewGauge(prometheus.GaugeOpts{Name: "searchlight_registered", Help: "Backend extension."})
+	reg.MustRegister(registered)
+	registered.Set(1)
+}
+
+func requireSamples(t *testing.T, h http.Handler, samples ...string) string {
+	t.Helper()
+	w := sendRequest(h, t.Context(), "/metrics", "metrics", nil)
+	if w.Code != 200 {
+		t.Fatalf("metrics status %d: %s", w.Code, w.Body)
+	}
+	report := w.Body.String()
+	for _, sample := range samples {
+		if !strings.Contains(report, sample+"\n") {
+			t.Errorf("missing sample %q", sample)
+		}
+	}
+	for _, s := range []string{"private", "spiffe://"} {
+		if strings.Contains(report, s) {
+			t.Errorf("unexpected label or metric %q", s)
+		}
+	}
+	return report
+}
+
+func TestPrivateMetricsRegistries(t *testing.T) {
+	b := &reportingBackend{probeBackend: &probeBackend{search: func(context.Context) error { return nil }}, age: 42}
+	bindings := map[string]Binding{
+		"articles": {Backend: b, Readers: []string{"spiffe://test/reader"}},
+		"books":    {Backend: &reportingBackend{probeBackend: &probeBackend{}}},
+	}
+	grants := []string{"spiffe://test/metrics"}
+	h := New(bindings, [32]byte{}, grants, Defaults())
+	worker := NewMaintenanceMetrics(bindings, grants)
+	for _, path := range []string{"/readyz", "/livez", rpc.SearchlightServiceSearchProcedure} {
+		if got := sendRequest(worker, t.Context(), path, "metrics", nil).Code; got != 404 {
+			t.Errorf("worker %s status %d", path, got)
+		}
+	}
+	for _, role := range []string{"", "reader"} {
+		if got := sendRequest(worker, t.Context(), "/metrics", role, nil).Code; got != 403 {
+			t.Errorf("worker metrics for %q returned %d", role, got)
+		}
+	}
+	worker.Observe("articles", 2*time.Second, nil)
+	worker.Observe("articles", time.Second, index.ErrCorrupt)
+	worker.Observe("private", time.Second, nil)
+	report := requireSamples(t, worker,
+		"# TYPE searchlight_maintenance_duration_seconds histogram",
+		`searchlight_maintenance_duration_seconds_sum{index="articles",outcome="success"} 2`,
+		`searchlight_maintenance_duration_seconds_count{index="articles",outcome="error"} 1`,
+		`searchlight_stage_idle_seconds{index="articles"} 42`,
+		`searchlight_registered{index="books"} 1`,
+	)
+	if strings.Contains(report, "searchlight_calls_total") || strings.Contains(report, `searchlight_stage_idle_seconds{index="books"}`) {
+		t.Fatal("worker exposed unobserved metrics")
+	}
+	search := rpc.SearchlightServiceSearchProcedure
+	for _, tc := range []struct {
+		role string
+		body []byte
+		want int
+	}{
+		{"reader", searchBody(t), 200}, {"", searchBody(t), 401}, {"reader", nil, 415}, {"reader", []byte{}, 400},
+	} {
+		if got := sendRequest(h, t.Context(), search, tc.role, tc.body).Code; got != tc.want {
+			t.Errorf("search returned %d want %d", got, tc.want)
+		}
+	}
+	for _, text := range []string{"private", "!!!"} {
+		body, err := proto.Marshal(&pb.AnalyzeRequest{Index: "articles", Epoch: b.Config().Epoch, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sendRequest(h, t.Context(), rpc.SearchlightServiceAnalyzeProcedure, "reader", body)
+	}
+	h.Drain()
+	sendRequest(h, t.Context(), search, "reader", searchBody(t))
+	report = requireSamples(t, h,
+		"# TYPE go_goroutines gauge",
+		"# TYPE searchlight_cache_hits_total counter",
+		"# TYPE searchlight_working_limit_bytes gauge",
+		`searchlight_cache_hits_total{index="articles"} 2`,
+		`searchlight_registered{index="books"} 1`,
+		`searchlight_registered{index="articles"} 1`,
+		`searchlight_request_limit{pool="other"} 8`,
+		`searchlight_analysis_duration_seconds_count{operation="search",outcome="success"} 1`,
+		`searchlight_analysis_duration_seconds_count{operation="analyze",outcome="error"} 1`,
+		`searchlight_analysis_duration_seconds_count{operation="analyze",outcome="success"} 1`,
+		`searchlight_rpc_duration_seconds_count{operation="search",outcome="error"} 1`,
+		`searchlight_rpc_duration_seconds_count{operation="search",outcome="draining"} 1`,
+		`searchlight_rpc_duration_seconds_count{operation="search",outcome="unauthenticated"} 1`,
+		`searchlight_rpc_duration_seconds_count{operation="search",outcome="unsupported_media_type"} 1`,
+	)
+	if strings.Contains(report, "searchlight_maintenance_duration_seconds") || strings.Contains(report, "searchlight_stage_idle_seconds") {
+		t.Fatal("server exposed maintenance observations")
+	}
+}

@@ -4,12 +4,10 @@ package app
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -17,19 +15,8 @@ import (
 	"time"
 
 	"github.com/anaregdesign/hitch/sdk"
-	"github.com/anaregdesign/searchlight/server/internal/api"
-	"github.com/anaregdesign/searchlight/server/internal/index"
+	"github.com/anaregdesign/searchlight/sdks/go/direct"
 )
-
-type registration struct {
-	Name       string   `json:"name"`
-	Keyspace   string   `json:"keyspace"`
-	Epoch      string   `json:"epoch"`
-	Fields     []string `json:"fields"`
-	Partitions int      `json:"partitions"`
-	Readers    []string `json:"readers"`
-	Writers    []string `json:"writers"`
-}
 
 func env(name string) string { return os.Getenv("SEARCHLIGHT_" + name) }
 
@@ -45,49 +32,12 @@ func parse(raw string, target any) error {
 	return nil
 }
 
-func validGrants(uris []string) bool {
-	seen := make(map[string]bool)
-	for _, id := range uris {
-		u, err := url.Parse(id)
-		if err != nil || u.Host == "" || u.Scheme == "" || u.User != nil || strings.ContainsAny(id, "*?#") || u.String() != id || seen[id] {
-			return false
-		}
-		seen[id] = true
-	}
-	return true
-}
-
-func (r registration) config() (index.Config, error) {
-	c := index.Config{Name: r.Name, Partitions: r.Partitions, Fields: r.Fields}
-	if c.Partitions == 0 {
-		c.Partitions = 1
-	}
-	if r.Epoch != "" {
-		epoch, err := hex.DecodeString(r.Epoch)
-		if err != nil || hex.EncodeToString(epoch) != r.Epoch {
-			return c, index.ErrInvalid
-		}
-		c.Epoch = epoch
-	}
-	if !sdk.ValidKeyspace(r.Keyspace) || !validGrants(r.Readers) || !validGrants(r.Writers) {
-		return c, index.ErrInvalid
-	}
-	return c, index.ValidateConfig(c)
-}
-
-func registrations() ([]registration, error) {
-	var regs []registration
+func registrations() ([]direct.Index, error) {
+	var regs []direct.Index
 	if err := parse(env("INDEXES"), &regs); err != nil || len(regs) == 0 {
 		return nil, errors.New("SEARCHLIGHT_INDEXES must contain at least one index")
 	}
-	names, spaces := map[string]bool{}, map[string]bool{}
-	for _, r := range regs {
-		if _, e := r.config(); e != nil || names[r.Name] || spaces[r.Keyspace] {
-			return nil, errors.New("invalid index definition, duplicate name or shared Keyspace")
-		}
-		names[r.Name], spaces[r.Keyspace] = true, true
-	}
-	return regs, nil
+	return regs, direct.ValidateIndexes(regs)
 }
 
 func roots(name string) (*x509.CertPool, error) {
@@ -135,8 +85,8 @@ func connectHitch() (*sdk.Client, error) {
 	return nil, errors.New("set SEARCHLIGHT_HITCH_MODE to direct or gateway")
 }
 
-func limits() (api.Limits, error) {
-	l := api.Defaults()
+func limits() (direct.Limits, error) {
+	l := direct.DefaultLimits()
 	for key, field := range map[string]*int{"MAX_SEARCH": &l.Search, "MAX_WRITE": &l.Write, "MAX_OTHER": &l.Other} {
 		if raw := env(key); raw != "" {
 			n, e := strconv.Atoi(raw)

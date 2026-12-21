@@ -1,4 +1,4 @@
-// Package sdk accesses Searchlight over ConnectRPC with binary Protobuf.
+// Package sdk accesses Searchlight in process or over ConnectRPC with binary Protobuf.
 // Clients are safe for concurrent use and do not retry ambiguous writes.
 package sdk
 
@@ -101,7 +101,21 @@ func NewClient(httpClient *http.Client, endpoint string) (*Client, error) {
 	return &Client{&hc, rpc.NewSearchlightServiceClient(&hc, strings.TrimSuffix(endpoint, "/"), connect.WithReadMaxBytes(4<<20), connect.WithSendMaxBytes(4<<20))}, nil
 }
 
-func (c *Client) CloseIdleConnections() { c.http.CloseIdleConnections() }
+// NewClientWithBackend binds the common operations to a typed backend.
+// Applications normally call Open, NewClient or direct.Runtime.NewClient.
+func NewClientWithBackend(backend rpc.SearchlightServiceClient) (*Client, error) {
+	if backend == nil {
+		return nil, errors.New("a Searchlight backend is required")
+	}
+	return &Client{service: backend}, nil
+}
+
+// CloseIdleConnections releases Remote connections. The host owns a Direct runtime.
+func (c *Client) CloseIdleConnections() {
+	if c.http != nil {
+		c.http.CloseIdleConnections()
+	}
+}
 
 func call[A, B any](ctx context.Context, fn func(context.Context, *connect.Request[A]) (*connect.Response[B], error), req *A) (*B, error) {
 	if req == nil {

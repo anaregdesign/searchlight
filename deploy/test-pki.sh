@@ -45,7 +45,7 @@ leaf client clientAuth URI:hitch://client/searchlight
 leaf gateway serverAuth "DNS:searchlight-gateway.chart-test.svc.cluster.local,DNS:gateway,URI:hitch://gateway/searchlight"
 
 issuer Searchlight
-leaf server serverAuth "DNS:searchlight.chart-test.svc.cluster.local,DNS:searchlight,IP:127.0.0.1"
+leaf server serverAuth "DNS:searchlight.chart-test.svc.cluster.local,DNS:searchlight,DNS:server,IP:127.0.0.1"
 for role in reader writer metrics unknown; do
     leaf "$role" clientAuth "URI:spiffe://searchlight-fixture/$role"
 done

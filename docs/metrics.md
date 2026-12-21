@@ -1,6 +1,6 @@
 # Finding bottlenecks with Prometheus
 
-[Operations](operations.md) · [Runbook](runbook.md) · [Server metrics](../server/internal/api/metrics.go) · [Storage metrics](../server/internal/store/metrics.go)
+[Operations](operations.md) · [Runbook](runbook.md) · [Server metrics](../sdks/go/direct/internal/api/metrics.go) · [Storage metrics](../sdks/go/direct/internal/store/metrics.go)
 
 ## Collect each process separately
 

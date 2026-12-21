@@ -15,9 +15,9 @@ All settings below have the `SEARCHLIGHT_` prefix. Values ending in `_FILE` are 
 | Setting | Value |
 | --- | --- |
 | `HITCH_MODE` | `direct` or `gateway`, required |
-| `HITCH_SEEDS` | Direct only. JSON array of three HTTPS origins in Store ID order 1, 2, 3. Allow access to all advertised origins |
+| `HITCH_SEEDS` | Hitch Direct only. JSON array of three HTTPS origins in Store ID order 1, 2, 3. Allow access to all advertised origins |
 | `HITCH_ENDPOINT` | Gateway only. One HTTPS origin |
-| `HITCH_CA_FILE`, `HITCH_CERT_FILE`, `HITCH_KEY_FILE` | PEM trust roots and coordinator (Direct) or client (Gateway) certificate and key |
+| `HITCH_CA_FILE`, `HITCH_CERT_FILE`, `HITCH_KEY_FILE` | PEM trust roots and coordinator (Hitch Direct) or client (Gateway) certificate and key |
 | `INDEXES` | Nonempty JSON array of registrations as shown below. Fields must be sorted and unique. Default partition count is one |
 | `LISTEN_ADDR` | Server only. Defaults to `:8080` |
 | `METRICS_LISTEN_ADDR` | Optional worker HTTPS address for `/metrics`. Unset disables this listener. Ignored for one-shot commands |

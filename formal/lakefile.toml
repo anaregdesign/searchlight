@@ -1,6 +1,9 @@
 name = "searchlight"
-defaultTargets = ["Searchlight"]
+defaultTargets = ["Searchlight", "ClientParity"]
 leanOptions = { warningAsError = true }
 
 [[lean_lib]]
 name = "Searchlight"
+
+[[lean_lib]]
+name = "ClientParity"
