@@ -1,9 +1,10 @@
 # Changes
 
-## Server v0.4.0
+## Direct SDK and Server v0.4.0
 
 - Update all four commands and their [environment settings](docs/configuration.md) together. Hitch Direct now requires three explicit Store IDs with HTTPS origins and ports. Keep the ID for each previous array position. Remove empty values, including the variable for the other route.
-- Use the Server image or install the Server commands directly. See the [Compose fixture](deploy/README.md) for a private test deployment. No change to the index format, analyzer, Unicode data, ranking, Hitch version, SDKs or Protobuf schema is required.
+- Update [Prometheus queries](docs/metrics.md#upgrade-from-v030) to separate Connect handlers, HTTP requests and shared admission pools. The foreground Server now answers GET and HEAD probes with an empty body and `Cache-Control: no-store`.
+- Use the Server image or install the Server commands directly. See the [Compose fixture](deploy/README.md) for a private test deployment. No change to the index format, analyzer, Unicode data, ranking, Hitch version, client API or Protobuf schema is required.
 
 ## Go SDK, Direct SDK and Server v0.3.0
 

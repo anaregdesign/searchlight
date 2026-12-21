@@ -153,11 +153,14 @@ func TestAdmissionMetricsAndCancellation(t *testing.T) {
 		t.Fatal("rejected write leaked its reservation")
 	}
 	requireSamples(t, h,
-		`searchlight_active_requests{pool="search"} 1`,
-		`searchlight_request_limit{pool="search"} 1`,
-		`searchlight_active_requests{pool="write"} 0`,
-		`searchlight_rpc_duration_seconds_count{operation="search",outcome="rejected"} 1`,
-		`searchlight_rpc_duration_seconds_count{operation="write",outcome="rejected"} 1`,
+		`searchlight_rpc_in_flight{method="Search"} 1`,
+		`searchlight_rpc_admission_in_flight{pool="search"} 1`,
+		`searchlight_rpc_admission_rejections_total{pool="search",reason="overloaded"} 1`,
+		`searchlight_rpc_admission_rejections_total{pool="write",reason="working_bytes"} 1`,
+		`searchlight_rpc_admission_capacity{pool="search"} 1`,
+		`searchlight_rpc_admission_in_flight{pool="write"} 0`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="rejected"} 1`,
+		`searchlight_http_request_duration_seconds_count{operation="write",outcome="rejected"} 1`,
 	)
 	for _, role := range []string{"", "reader"} {
 		if got := sendRequest(h, t.Context(), "/metrics", role, nil).Code; got != 403 {
@@ -172,23 +175,21 @@ func TestAdmissionMetricsAndCancellation(t *testing.T) {
 	if h.reserved.Load() != 0 || len(h.ops[search].pool) != 0 {
 		t.Fatal("cancellation leaked reservation")
 	}
-	if op := h.ops[search]; op.failureElapsed.Load() == 0 || op.failureElapsed.Load() != op.elapsed.Load() {
-		t.Fatal("canceled search duration was lost")
-	}
 	requireSamples(t, h,
-		`searchlight_active_requests{pool="search"} 0`,
-		`searchlight_rpc_duration_seconds_count{operation="search",outcome="canceled"} 1`,
+		`searchlight_rpc_requests_total{code="canceled",method="Search"} 1`,
+		`searchlight_rpc_duration_seconds_count{method="Search"} 1`,
+		`searchlight_rpc_in_flight{method="Search"} 0`,
+		`searchlight_http_admitted_requests_total{operation="search",outcome="error"} 1`,
+		`searchlight_reserved_bytes 0`,
+		`searchlight_runs{index="articles"} 3`,
+		`searchlight_rpc_admission_in_flight{pool="search"} 0`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="canceled"} 1`,
 	)
 	metrics := sendRequest(h, t.Context(), "/metrics", "metrics", nil)
 	if metrics.Code != 200 {
 		t.Fatalf("metrics returned %d", metrics.Code)
 	}
 	report := metrics.Body.String()
-	for _, s := range []string{"reserved_bytes 0", "calls_total{operation=\"search\"} 1", "failures_total{operation=\"search\"} 1", "admission_rejected_total{operation=\"search\"} 1", "admission_rejected_total{operation=\"write\"} 1", "runs{index=\"articles\"} 3"} {
-		if !strings.Contains(report, "searchlight_"+s+"\n") {
-			t.Errorf("missing %s in %s", s, report)
-		}
-	}
 	for _, s := range []string{"spiffe", "private", "stage_idle_seconds"} {
 		if strings.Contains(report, s) {
 			t.Errorf("unexpected metric content %q", s)
@@ -217,7 +218,58 @@ func TestSearchDeadlineAndReservationReuse(t *testing.T) {
 	b.search = func(context.Context) error { return nil }
 	check(t.Context(), 200)
 	requireSamples(t, h,
-		`searchlight_rpc_duration_seconds_count{operation="search",outcome="deadline_exceeded"} 1`,
-		`searchlight_rpc_duration_seconds_count{operation="search",outcome="success"} 1`,
+		`searchlight_rpc_duration_seconds_count{method="Search"} 2`,
+		`searchlight_rpc_requests_total{code="deadline_exceeded",method="Search"} 1`,
+		`searchlight_rpc_requests_total{code="ok",method="Search"} 1`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="canceled"} 1`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="deadline_exceeded"} 1`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="success"} 1`,
 	)
+}
+
+func TestProbeContract(t *testing.T) {
+	calls := 0
+	var storageErr error
+	h := newProbeHandler(&probeBackend{ready: func(context.Context) error {
+		calls++
+		return storageErr
+	}}, Defaults())
+	mux := http.NewServeMux()
+	mux.Handle(h.RPC())
+	mux.HandleFunc("/", h.Operations)
+	check := func(path string, want int) {
+		t.Helper()
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+			if w.Code != want || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("%s %s returned %d %v body %q", method, path, w.Code, w.Header(), w.Body)
+			}
+		}
+	}
+	check("/livez", 204)
+	check("/readyz", 204)
+	storageErr = index.ErrStale
+	check("/livez", 204)
+	check("/readyz", 503)
+	storageErr = nil
+	h.Drain()
+	check("/livez", 204)
+	check("/readyz", 503)
+	if calls != 4 {
+		t.Fatalf("storage called %d times, want four readiness checks before drain", calls)
+	}
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{"POST", "/livez", 404}, {"POST", "/readyz", 404},
+		{"HEAD", "/metrics", 404}, {"GET", "/metrics", 403},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		if w.Code != tc.want {
+			t.Fatalf("%s %s returned %d, want %d", tc.method, tc.path, w.Code, tc.want)
+		}
+	}
 }

@@ -135,7 +135,15 @@ def check_workload(run, projection):
 
 
 def check_metrics(rows, calls):
-    counters, seen = {}, set()
+    seen = set()
+    handlers, durations, transport, admitted, rejected = {}, {}, {}, {}, {}
+    labels_by_metric = {
+        "searchlight_rpc_requests_total": {"method", "code"},
+        "searchlight_rpc_duration_seconds_count": {"method"},
+        "searchlight_http_request_duration_seconds_count": {"operation", "outcome"},
+        "searchlight_http_admitted_requests_total": {"operation", "outcome"},
+        "searchlight_rpc_admission_rejections_total": {"pool", "reason"},
+    }
     hitch = Counter()
     for row in rows:
         labels, value = row["metric"], number(row["value"])
@@ -145,15 +153,21 @@ def check_metrics(rows, calls):
         require(key not in seen, "duplicate Prometheus series")
         seen.add(key)
         metric = labels["__name__"]
-        if metric in ("searchlight_calls_total", "searchlight_failures_total",
-                      "searchlight_admission_rejected_total", "searchlight_rpc_duration_seconds_count"):
-            op = labels["operation"]
-            table = counters.setdefault(metric, {})
-            require(op not in table and labels.get("outcome", "success") == "success",
-                    f"failed or duplicate {op} RPC")
-            if metric.endswith("_count"):
-                require(labels["outcome"] == "success", f"failed {op} RPC")
-            table[op] = count(value, metric)
+        if metric in labels_by_metric:
+            require(set(labels) - {"__name__", "instance", "job", "component"} == labels_by_metric[metric],
+                    f"unexpected labels for {metric}")
+        if metric == "searchlight_rpc_requests_total":
+            require(labels["code"] == "ok", "failed handler")
+            handlers[labels["method"]] = count(value, metric)
+        elif metric == "searchlight_rpc_duration_seconds_count":
+            durations[labels["method"]] = count(value, metric)
+        elif metric == "searchlight_http_request_duration_seconds_count":
+            require(labels["outcome"] == "success", "failed HTTP request")
+            transport[labels["operation"]] = count(value, metric)
+        elif metric == "searchlight_http_admitted_requests_total":
+            admitted[labels["operation"], labels["outcome"]] = count(value, metric)
+        elif metric == "searchlight_rpc_admission_rejections_total":
+            rejected[labels["pool"], labels["reason"]] = count(value, metric)
         elif labels.get("index") == "articles":
             if metric == "searchlight_blocks_read_total":
                 hitch["blocks read"] = count(value, metric)
@@ -164,10 +178,17 @@ def check_metrics(rows, calls):
                 require(op in ("batch_get", "batch_get_keys", "apply", "scan"), "unknown Hitch operation")
                 require(labels["outcome"] in ("success", "conflict"), "failed Hitch request")
                 hitch[op] += count(value, metric)
-    require(counters["searchlight_rpc_duration_seconds_count"] == calls, "RPC histogram mismatch")
-    require(counters["searchlight_calls_total"] == dict({"get": 0, "analyze": 0}, **calls), "RPC counter mismatch")
-    for key in ("searchlight_failures_total", "searchlight_admission_rejected_total"):
-        require(counters[key] == dict.fromkeys((*calls, "get", "analyze"), 0), f"invalid {key}")
+    methods = {"describe": "DescribeIndex", "write": "Write", "search": "Search",
+               "get": "Get", "analyze": "Analyze"}
+    expected = {method: calls.get(op, 0) for op, method in methods.items()}
+    require(handlers == durations == expected, "handler counts or durations mismatch")
+    require(transport == calls, "HTTP histogram mismatch")
+    require(admitted == {(op, result): calls.get(op, 0) if result == "success" else 0
+                         for op in methods for result in ("success", "error")},
+            "admitted HTTP counter mismatch")
+    require(rejected == {(pool, reason): 0 for pool in ("search", "write", "other")
+                         for reason in ("overloaded", "working_bytes", "draining")},
+            "admission rejection counter mismatch")
     require(all(hitch[k] > 0 for k in ("apply", "batch_get", "batch_get_keys", "blocks read")),
             "missing article storage measurements")
     return hitch

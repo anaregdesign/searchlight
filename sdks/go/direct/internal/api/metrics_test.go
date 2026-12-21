@@ -78,7 +78,7 @@ func TestPrivateMetricsRegistries(t *testing.T) {
 		`searchlight_stage_idle_seconds{index="articles"} 42`,
 		`searchlight_registered{index="books"} 1`,
 	)
-	if strings.Contains(report, "searchlight_calls_total") || strings.Contains(report, `searchlight_stage_idle_seconds{index="books"}`) {
+	if strings.Contains(report, "searchlight_rpc_") || strings.Contains(report, `searchlight_stage_idle_seconds{index="books"}`) {
 		t.Fatal("worker exposed unobserved metrics")
 	}
 	search := rpc.SearchlightServiceSearchProcedure
@@ -109,16 +109,46 @@ func TestPrivateMetricsRegistries(t *testing.T) {
 		`searchlight_cache_hits_total{index="articles"} 2`,
 		`searchlight_registered{index="books"} 1`,
 		`searchlight_registered{index="articles"} 1`,
-		`searchlight_request_limit{pool="other"} 8`,
+		`searchlight_rpc_admission_capacity{pool="other"} 8`,
+		`searchlight_rpc_admission_rejections_total{pool="search",reason="draining"} 1`,
+		`searchlight_rpc_requests_total{code="ok",method="Search"} 1`,
+		`searchlight_rpc_requests_total{code="invalid_argument",method="Search"} 1`,
+		`searchlight_rpc_duration_seconds_count{method="Search"} 2`,
 		`searchlight_analysis_duration_seconds_count{operation="search",outcome="success"} 1`,
 		`searchlight_analysis_duration_seconds_count{operation="analyze",outcome="error"} 1`,
 		`searchlight_analysis_duration_seconds_count{operation="analyze",outcome="success"} 1`,
-		`searchlight_rpc_duration_seconds_count{operation="search",outcome="error"} 1`,
-		`searchlight_rpc_duration_seconds_count{operation="search",outcome="draining"} 1`,
-		`searchlight_rpc_duration_seconds_count{operation="search",outcome="unauthenticated"} 1`,
-		`searchlight_rpc_duration_seconds_count{operation="search",outcome="unsupported_media_type"} 1`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="error"} 1`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="draining"} 1`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="unauthenticated"} 1`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="unsupported_media_type"} 1`,
 	)
 	if strings.Contains(report, "searchlight_maintenance_duration_seconds") || strings.Contains(report, "searchlight_stage_idle_seconds") {
 		t.Fatal("server exposed maintenance observations")
+	}
+}
+
+func TestMetricContract(t *testing.T) {
+	h := newProbeHandler(&probeBackend{search: func(context.Context) error { return nil }}, Defaults())
+	path := rpc.SearchlightServiceSearchProcedure
+	if w := sendRequest(h, t.Context(), path, "reader", searchBody(t)); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	h.Drain()
+	if w := sendRequest(h, t.Context(), path, "reader", searchBody(t)); w.Code != 503 {
+		t.Fatal(w.Code)
+	}
+	body := requireSamples(t, h,
+		`searchlight_rpc_requests_total{code="ok",method="Search"} 1`,
+		`searchlight_rpc_duration_seconds_count{method="Search"} 1`,
+		`searchlight_rpc_in_flight{method="Search"} 0`,
+		`searchlight_rpc_admission_rejections_total{pool="search",reason="draining"} 1`,
+		`searchlight_rpc_admission_capacity{pool="search"} 8`,
+		`searchlight_rpc_admission_in_flight{pool="search"} 0`,
+	)
+	assertMetricContract(t, []byte(body))
+	for _, old := range []string{"calls_total", "failures_total", "admission_rejected_total", "duration_nanoseconds_total", "failure_duration_nanoseconds_total", "active_requests", "request_limit"} {
+		if strings.Contains(body, "searchlight_"+old) {
+			t.Errorf("legacy metric %s still present", old)
+		}
 	}
 }

@@ -37,6 +37,8 @@ for ((i=0; i<20; i++)); do
         map({metric:.metric,value:(.value[1]|tonumber)})' > "$out/metrics.json"
     if jq -e --argjson n "$expected" '
         ([.[]|select(.metric.__name__=="searchlight_rpc_duration_seconds_count")|.value]|add)==$n and
+        ([.[]|select(.metric.__name__=="searchlight_rpc_requests_total" and .metric.code=="ok")|.value]|add)==$n and
+        ([.[]|select(.metric.__name__=="searchlight_http_request_duration_seconds_count" and .metric.outcome=="success")|.value]|add)==$n and
         any(.[]; .metric.__name__=="searchlight_hitch_request_duration_seconds_count")' "$out/metrics.json" >/dev/null; then
         echo "Verified $expected RPCs against Prometheus. Results saved to $out"
         exit 0

@@ -1,10 +1,13 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
-	"sync/atomic"
+	"path"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/index"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -114,37 +117,90 @@ func durationMetric(r prometheus.Registerer, name, help, label string) *promethe
 
 func (h *Handler) registerMetrics(grants []string) {
 	reg := registry(h.service.indexes, false)
-	h.duration = durationMetric(reg, "rpc", "Wall time for requests to known RPC paths including rejections.", "operation")
+	h.rpcRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "searchlight_rpc_requests_total", Help: "Completed Connect handlers by method and result before response serialization.",
+	}, []string{"method", "code"})
+	h.rpcDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "searchlight_rpc_duration_seconds", Help: "Time spent in Connect handlers, in seconds.",
+		Buckets: []float64{.0001, .00025, .0005, .001, .0025, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 15, 20, 25, 30, 60, 120},
+	}, []string{"method"})
+	h.rpcInFlight = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "searchlight_rpc_in_flight", Help: "Connect handlers currently running.",
+	}, []string{"method"})
+	h.admissionRejections = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "searchlight_rpc_admission_rejections_total", Help: "Direct and Remote calls refused by admission.",
+	}, []string{"pool", "reason"})
+	h.httpDuration = durationMetric(reg, "http_request", "HTTP duration for known RPC paths, including admission and rejections.", "operation")
+	h.admittedRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "searchlight_http_admitted_requests_total", Help: "Admitted HTTP requests by transport outcome including response write failures.",
+	}, []string{"operation", "outcome"})
+	h.admittedSeconds = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "searchlight_http_admitted_duration_seconds_total", Help: "Cumulative seconds spent processing admitted HTTP requests including response writes.",
+	}, []string{"operation", "outcome"})
+	reg.MustRegister(h.rpcRequests, h.rpcDuration, h.rpcInFlight, h.admissionRejections, h.admittedRequests, h.admittedSeconds)
 	h.service.analysis = durationMetric(reg, "analysis", "Time analyzing query text in Analyze and Search.", "operation")
 	reg.MustRegister(
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "searchlight_reserved_bytes", Help: "Bytes reserved for active RPCs."}, func() float64 { return float64(h.reserved.Load()) }),
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "searchlight_working_limit_bytes", Help: "Configured RPC working memory budget in bytes."}, func() float64 { return float64(h.limits.WorkingBytes) }),
 	)
 	pools := map[string]chan struct{}{}
-	for _, op := range h.ops {
-		pool := op.name
-		if pool != "write" && pool != "search" {
-			pool = "other"
+	for procedure, op := range h.ops {
+		pools[op.poolName()] = op.pool
+		method := path.Base(procedure)
+		h.rpcRequests.WithLabelValues(method, "ok")
+		h.rpcDuration.WithLabelValues(method)
+		h.rpcInFlight.WithLabelValues(method)
+		for _, outcome := range []string{"success", "error"} {
+			h.admittedRequests.WithLabelValues(op.name, outcome)
+			h.admittedSeconds.WithLabelValues(op.name, outcome)
 		}
-		pools[pool] = op.pool
-		r := prometheus.WrapRegistererWith(prometheus.Labels{"operation": op.name}, reg)
-		counter := func(name, help string, value *atomic.Uint64) {
-			r.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Namespace: "searchlight", Name: name, Help: help}, func() float64 { return float64(value.Load()) }))
-		}
-		counter("calls_total", "Completed admitted RPCs.", &op.count)
-		counter("failures_total", "Completed admitted RPCs with a non-success status or response write failure.", &op.failed)
-		counter("admission_rejected_total", "RPCs rejected by request or working memory limits.", &op.rejected)
-		counter("duration_nanoseconds_total", "Total duration of completed admitted RPCs in nanoseconds.", &op.elapsed)
-		counter("failure_duration_nanoseconds_total", "Total duration of failed admitted RPCs in nanoseconds.", &op.failureElapsed)
 	}
 	for name, pool := range pools {
+		for _, reason := range []string{"overloaded", "working_bytes", "draining"} {
+			h.admissionRejections.WithLabelValues(name, reason)
+		}
 		r := prometheus.WrapRegistererWith(prometheus.Labels{"pool": name}, reg)
 		r.MustRegister(
-			prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "searchlight_active_requests", Help: "Currently occupied request slots."}, func() float64 { return float64(len(pool)) }),
-			prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "searchlight_request_limit", Help: "Maximum simultaneous requests for this pool."}, func() float64 { return float64(cap(pool)) }),
+			prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "searchlight_rpc_admission_in_flight", Help: "Slots occupied by Direct and Remote requests."}, func() float64 { return float64(len(pool)) }),
+			prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "searchlight_rpc_admission_capacity", Help: "Maximum simultaneous Direct and Remote requests for this pool."}, func() float64 { return float64(cap(pool)) }),
 		)
 	}
 	h.metrics = metricsEndpoint(reg, grants)
+}
+
+// Only the generated Connect handler invokes this interceptor. Direct callers
+// share admission, but never contribute a synthetic RPC or HTTP observation.
+func (h *Handler) observeRPC(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		method := path.Base(req.Spec().Procedure)
+		active := h.rpcInFlight.WithLabelValues(method)
+		active.Inc()
+		defer active.Dec()
+		start := time.Now()
+		resp, err := next(ctx, req)
+		h.rpcDuration.WithLabelValues(method).Observe(time.Since(start).Seconds())
+		h.rpcRequests.WithLabelValues(method, handlerCode(err)).Inc()
+		return resp, err
+	}
+}
+
+func handlerCode(err error) string {
+	if err == nil {
+		return "ok"
+	}
+	var rpcErr *connect.Error
+	switch {
+	case errors.As(err, &rpcErr):
+		code := rpcErr.Code()
+		if code >= connect.CodeCanceled && code <= connect.CodeUnauthenticated {
+			return code.String()
+		}
+	case errors.Is(err, context.Canceled):
+		return connect.CodeCanceled.String()
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.CodeDeadlineExceeded.String()
+	}
+	return connect.CodeUnknown.String()
 }
 
 func outcome(err error) string {

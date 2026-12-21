@@ -26,31 +26,48 @@ func Defaults() Limits {
 }
 
 type operation struct {
-	name                    string
-	pool                    chan struct{}
-	bytes                   int64
-	count, failed, rejected atomic.Uint64
-	elapsed, failureElapsed atomic.Uint64
+	name  string
+	pool  chan struct{}
+	bytes int64
 }
+
+func (op *operation) poolName() string {
+	switch op.name {
+	case "write", "search":
+		return op.name
+	default:
+		return "other"
+	}
+}
+
 type Handler struct {
-	prefix   string
-	service  *service
-	handler  http.Handler
-	errors   *connect.ErrorWriter
-	metrics  http.Handler
-	duration *prometheus.HistogramVec
-	draining atomic.Bool
-	ops      map[string]*operation
-	limits   Limits
-	reserved atomic.Int64
-	probes   chan struct{}
+	prefix                            string
+	service                           *service
+	handler                           http.Handler
+	errors                            *connect.ErrorWriter
+	metrics                           http.Handler
+	httpDuration                      *prometheus.HistogramVec
+	admittedRequests, admittedSeconds *prometheus.CounterVec
+	rpcRequests, admissionRejections  *prometheus.CounterVec
+	rpcDuration                       *prometheus.HistogramVec
+	rpcInFlight                       *prometheus.GaugeVec
+	draining                          atomic.Bool
+	ops                               map[string]*operation
+	limits                            Limits
+	reserved                          atomic.Int64
+	probes                            chan struct{}
 }
 
 func New(bindings map[string]Binding, key [32]byte, metrics []string, l Limits) *Handler {
 	s := &service{indexes: bindings, signer: key}
-	opts := []connect.HandlerOption{connect.WithReadMaxBytes(4 << 20), connect.WithSendMaxBytes(4 << 20), connect.WithRequireConnectProtocolHeader()}
-	prefix, handler := rpc.NewSearchlightServiceHandler(s, opts...)
-	h := &Handler{prefix: prefix, service: s, handler: handler, errors: connect.NewErrorWriter(opts...), limits: l, ops: make(map[string]*operation), probes: make(chan struct{}, 2)}
+	h := &Handler{service: s, limits: l, ops: make(map[string]*operation), probes: make(chan struct{}, 2)}
+	opts := []connect.HandlerOption{
+		connect.WithReadMaxBytes(4 << 20), connect.WithSendMaxBytes(4 << 20),
+		connect.WithRequireConnectProtocolHeader(),
+		connect.WithInterceptors(connect.UnaryInterceptorFunc(h.observeRPC)),
+	}
+	h.prefix, h.handler = rpc.NewSearchlightServiceHandler(s, opts...)
+	h.errors = connect.NewErrorWriter(opts...)
 	other := make(chan struct{}, l.Other)
 	for path, name := range map[string]string{rpc.SearchlightServiceDescribeIndexProcedure: "describe", rpc.SearchlightServiceGetProcedure: "get", rpc.SearchlightServiceAnalyzeProcedure: "analyze"} {
 		h.ops[path] = &operation{name: name, pool: other, bytes: 16 << 20}
@@ -148,7 +165,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Operations is intentionally separate from the public service path.
 func (h *Handler) Operations(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet && (r.URL.Path == "/livez" || r.URL.Path == "/readyz") {
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && (r.URL.Path == "/livez" || r.URL.Path == "/readyz") {
+		w.Header().Set("Cache-Control", "no-store")
 		if r.URL.Path == "/readyz" && !h.ready(r.Context()) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -173,7 +191,7 @@ func (h *Handler) serveRPC(w http.ResponseWriter, r *http.Request) {
 	result := "error"
 	defer func() {
 		elapsed := time.Since(requestStart).Seconds()
-		h.duration.WithLabelValues(op.name, result).Observe(elapsed)
+		h.httpDuration.WithLabelValues(op.name, result).Observe(elapsed)
 	}()
 	if r.Method != http.MethodPost || r.Header.Get("Content-Type") != "application/proto" {
 		result = "unsupported_media_type"
@@ -205,12 +223,10 @@ func (h *Handler) serveRPC(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	rw := &response{ResponseWriter: w}
 	h.handler.ServeHTTP(rw, r.WithContext(ctx))
-	elapsed := uint64(time.Since(start))
-	op.count.Add(1)
-	op.elapsed.Add(elapsed)
+	elapsed := time.Since(start).Seconds()
+	admittedOutcome := "success"
 	if rw.failed {
-		op.failed.Add(1)
-		op.failureElapsed.Add(elapsed)
+		admittedOutcome = "error"
 		switch rw.code {
 		case 499:
 			result = "canceled"
@@ -220,22 +236,25 @@ func (h *Handler) serveRPC(w http.ResponseWriter, r *http.Request) {
 	} else {
 		result = "success"
 	}
+	h.admittedRequests.WithLabelValues(op.name, admittedOutcome).Inc()
+	h.admittedSeconds.WithLabelValues(op.name, admittedOutcome).Add(elapsed)
 }
 
 // Direct and RPC callers share one pool, working memory budget and deadline.
 func (h *Handler) admit(parent context.Context, id string, op *operation) (context.Context, func(), error) {
 	if h.draining.Load() {
+		h.admissionRejections.WithLabelValues(op.poolName(), "draining").Inc()
 		return nil, nil, connect.NewError(connect.CodeUnavailable, errors.New("draining"))
 	}
 	select {
 	case op.pool <- struct{}{}:
 	default:
-		op.rejected.Add(1)
+		h.admissionRejections.WithLabelValues(op.poolName(), "overloaded").Inc()
 		return nil, nil, status(index.ErrLimit)
 	}
 	if !h.reserve(op.bytes) {
 		<-op.pool
-		op.rejected.Add(1)
+		h.admissionRejections.WithLabelValues(op.poolName(), "working_bytes").Inc()
 		return nil, nil, status(index.ErrLimit)
 	}
 	ctx, cancel := context.WithTimeout(context.WithValue(parent, identityKey{}, id), h.limits.Timeout)

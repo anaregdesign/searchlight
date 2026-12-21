@@ -89,9 +89,15 @@ fi
 wait_status() {
     local url=$1 want=$2 code i
     for ((i=0; i<60; i++)); do
-        if code=$(curl --disable --silent --noproxy '*' --max-time 4 --output /dev/null \
+        if code=$(curl --disable --silent --noproxy '*' --max-time 4 --output "$work/probe-body" --dump-header "$work/probe-headers" \
             --write-out '%{http_code}' --cacert "$SEARCHLIGHT_TEST_DIR/server/ca.pem" "$url") &&
             [[ $code == "$want" ]]; then
+            test ! -s "$work/probe-body"
+            grep -Eiq '^cache-control: no-store[[:space:]]*$' "$work/probe-headers"
+            code=$(curl --disable --silent --noproxy '*' --max-time 4 --head --output "$work/probe-headers" \
+                --write-out '%{http_code}' --cacert "$SEARCHLIGHT_TEST_DIR/server/ca.pem" "$url")
+            [[ $code == "$want" ]]
+            grep -Eiq '^cache-control: no-store[[:space:]]*$' "$work/probe-headers"
             return
         fi
         sleep 0.5
@@ -167,7 +173,9 @@ go test -count=1 -v -run '^TestIntegration$' ./sdks/go
 if [[ ${SEARCHLIGHT_TEST_NODE:-0} == 1 ]]; then
     node sdks/node/test/integration.mjs
 fi
-wait_samples 'sum by (instance) (searchlight_rpc_duration_seconds_count{job="searchlight",operation="search",outcome="success"})' 'peer:8080,server:8080'
+wait_samples 'sum by (instance) (searchlight_rpc_requests_total{job="searchlight",method="Search",code="ok"})' 'peer:8080,server:8080'
+wait_samples 'sum by (instance) (searchlight_rpc_duration_seconds_count{job="searchlight",method="Search"})' 'peer:8080,server:8080'
+wait_samples 'sum by (instance) (searchlight_http_request_duration_seconds_count{job="searchlight",operation="search",outcome="success"})' 'peer:8080,server:8080'
 wait_samples 'sum by (instance) (searchlight_hitch_request_duration_seconds_count{job="searchlight"})' "$targets"
 wait_samples 'sum by (instance) (searchlight_maintenance_duration_seconds_count{job="searchlight",component="maintenance"})' 'maintenance:8080'
 compose restart --timeout 20 server peer

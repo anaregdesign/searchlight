@@ -26,7 +26,7 @@ Each service uses Hitch independently. **Only Searchlight and Hitch are needed f
 | --- | --- | --- |
 | [pb](pb) | `pb/v0.1.0` | Protobuf schema and generated Go bindings for ConnectRPC |
 | [sdks/go](sdks/go) | `sdks/go/v0.3.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
-| [sdks/go/direct](sdks/go/direct) | `sdks/go/direct/v0.3.0` | Run the search engine in a trusted Go application or mount its ConnectRPC handler |
+| [sdks/go/direct](sdks/go/direct) | `sdks/go/direct/v0.4.0` | Run the search engine in a trusted Go application or mount its ConnectRPC handler |
 | [sdks/node](sdks/node) | `searchlight-sdk@0.1.0` | TypeScript client for Node.js and Bun, built from the same Protobuf schema |
 | [server](server) | `server/v0.4.0` | Four commands for serving, initialization, maintenance and rebuild in the Linux image |
 

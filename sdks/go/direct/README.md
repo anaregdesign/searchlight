@@ -3,7 +3,7 @@
 Run Searchlight in a trusted Go process with access to an isolated Hitch Keyspace. The [Remote client](..) and Direct client both return `*sdk.Client`. Both use the same grants, index implementation, errors and cursor format. The Hitch connection can independently use Hitch Direct or Gateway.
 
 ```sh
-go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.3.0
+go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.4.0
 ```
 
 ## Open a client
@@ -53,6 +53,6 @@ Reuse one runtime across calls. A valid URI without a grant receives permission 
 
 ## Host a service
 
-Register `mux.Handle(rt.Handler())` on an HTTPS listener that verifies client certificates. The handler binds callers to the verified URI SAN and rejects anonymous requests. Mount `rt.Operations()` separately for health probes and authorized metrics. Direct invocations and RPCs share admission limits. The Server owns credentials, listeners and shutdown. `rt.Close()` is idempotent. It rejects new work and lets admitted calls finish under their deadlines. Wait for callers and HTTP shutdown before closing the borrowed Hitch client.
+Register `mux.Handle(rt.Handler())` on an HTTPS listener that verifies client certificates. The handler binds callers to the verified URI SAN and rejects anonymous requests. Mount `rt.Operations()` separately for health probes and authorized metrics. Direct invocations and RPCs share admission limits. The [admission metrics](../../../docs/metrics.md) include both routes. Connect handler metrics cover Remote calls only. The Server owns credentials, listeners and shutdown. `rt.Close()` is idempotent. It rejects new work and lets admitted calls finish under their deadlines. Wait for callers and HTTP shutdown before closing the borrowed Hitch client.
 
 Keep `searchlight-maintain` running or use `direct.OpenMaintenance(ctx, hc, indexes, metricsReaders)` and start `worker.RunWorkers(ctx, onRetry)` explicitly. Cancel its context and wait for the result on shutdown. Use `worker.Once(ctx)` for one pass. Initialization and maintenance need no cursor key. Fence source and destination during `direct.Rebuild`. See the [runbook](../../../docs/runbook.md).
