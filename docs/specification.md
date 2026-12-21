@@ -1,8 +1,8 @@
 # Searchlight service contract
 
-An authorized application writes a versioned copy of text. Once that write succeeds, a fresh search through any Server sees the change or a later one. A result contains ranked document IDs and versions. The application can check them against the source before displaying content.
+An authorized application writes a versioned copy of text. Once that write succeeds, a fresh search through any Server sees the change or a later one. A result contains ranked document IDs, versions and any requested fields. The application can check them against the source before displaying content.
 
-[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the scope. The baseline is `main` at [cba435f](https://github.com/anaregdesign/searchlight/commit/cba435f3dc3a12a25a2bfcbcbd43cb2b6283eca2), which contains only the project name. This is the initial normative design. [Storage](storage.md) and [Operations](operations.md) continue the requirements. [Glossary](glossary.md) defines the shared vocabulary. [Verification](verification.md) separates planned checks from evidence.
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the initial scope. [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) adds projection and changes the read and write paths from `v0.0.0`. [Storage](storage.md) and [Operations](operations.md) continue the requirements. [Glossary](glossary.md) defines the shared vocabulary. [Verification](verification.md) separates planned checks from evidence.
 
 ## SL-01 · Who owns each decision
 
@@ -32,7 +32,7 @@ The public interface uses unary ConnectRPC with binary Protobuf in `searchlight.
 | `Write` | Ordered list of changes | Empty acknowledgement for the whole batch |
 | `Get` | Document ID | Latest version and either original named text or a tombstone. An unseen ID returns `NOT_FOUND` |
 | `Analyze` | Query text | Ordered atoms with unit widths and ordered query terms including repeats, before scoring |
-| `Search` | Query text, mode, optional page size and cursor | Ordered hits `(document ID, version, score_nanos)` and an optional next cursor. No source text or total count |
+| `Search` | Query text, mode, optional page size, cursor and `return_fields` | Ordered hits `(document ID, version, score_nanos)`, requested fields and an optional next cursor. No total count |
 
 A reader can call all operations except Write. A writer also has reader access. Operator status alone grants no public RPCs. A failed authentication ends the connection or returns `UNAUTHENTICATED`. Access to Hitch is restricted separately.
 
@@ -50,7 +50,9 @@ Ranges include both endpoints. KiB and MiB are powers of 1024. Measure text in U
 | Write | 1–32 changes to distinct IDs. Each request and response for every RPC fits 4 MiB encoded before framing |
 | Analyze and Search | At most 4 KiB of query text and 64 units before deduplication. Zero units give `INVALID_ARGUMENT` |
 | Term | At most 256 UTF-8 bytes after normalization, excluding the kind. Check all emitted terms, including adjacent pairs |
-| Page | Omitted size means 20. Explicit sizes are 1–100. Cursor at most 4 KiB |
+| Page | Omitted size means 20. Explicit sizes are 1–100, or 1–64 with projection. Cursor at most 4 KiB |
+
+A projection requests up to 16 distinct registered names in caller order. Reject an unknown or repeated name or an invalid page size with `INVALID_ARGUMENT`. More than 16 names gives `RESOURCE_EXHAUSTED`. An empty list returns metadata only. DescribeIndex advertises both page limits. At most 64 projected hits, each with 48 KiB text, 16 names of up to 63 bytes, ID, version, score and Protobuf overhead, plus a cursor fit in 4 MiB.
 
 ## SL-04 · Replacement and deletion
 
@@ -142,6 +144,8 @@ Put `a = 猫 go go`, `b = go 赤`, `c = 犬` at version 1. Then replace `a` with
 
 Sort by descending score, then ascending document ID in unsigned byte order. Return up to the page size and issue a cursor only if another match exists. A cursor resumes strictly after the last returned pair. Use a bounded heap of page size plus one, applying the cursor predicate before admission. No approximate or partial page is allowed.
 
-Authenticate the opaque cursor using a shared Server key. Resend query text on each call. Include its bytes and the authenticated principal as length-prefixed external inputs to authentication so a 4 KiB query still fits the cursor contract. Bind format, epoch, index, principal, exact query bytes, effective mode and page size, all partition generations, last score and last document ID. Recheck access on each call. Reject a malformed, tampered or mismatched cursor with `INVALID_ARGUMENT`. A stale request epoch or an authentic cursor for the same request with an older epoch or generation gives `FAILED_PRECONDITION` and requires a fresh search. A merge or identical replay alone preserves the cursor. A retired signing key invalidates its cursors. Do not expose Hitch continuation tokens.
+Project only the returned hits after ranking at the same read point. Return the original values in request order. Preserve explicitly empty strings and omit absent fields. The projection cannot affect matching, ordering or scores. A missing, deleted or differently versioned document for a hit in the chosen immutable snapshot is an integrity error. If reclamation leaves a referenced block unavailable and its run has retired, restart the entire search under SL-16. Never join separately fetched latest versions to earlier rankings.
+
+Authenticate the opaque cursor using a shared Server key. Resend query text on each call. Include its bytes and the authenticated principal as length-prefixed external inputs to authentication so a 4 KiB query still fits the cursor contract. Bind format, epoch, index, principal, exact query bytes, effective mode, page size and ordered projection, all partition generations, last score and last document ID. Recheck access on each call. Reject a malformed, tampered or mismatched cursor with `INVALID_ARGUMENT`. A stale request epoch or an authentic cursor for the same request with an older epoch or generation gives `FAILED_PRECONDITION` and requires a fresh search. A merge or identical replay alone preserves the cursor. A retired signing key invalidates its cursors. Do not expose Hitch continuation tokens.
 
 The initial scope excludes field boosts, structured filters, snippets, wildcard or fuzzy expansion, semantic vectors, automatic ingestion and cross-index ranking. Changes to analysis or ranking require a new epoch.

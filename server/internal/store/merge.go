@@ -137,7 +137,7 @@ func (v *view) merge(h head, start, end int) error {
 		a.Checks = append(a.Checks, sdk.CheckRevision(keys[i], rs[i].Revision))
 		a.Mutations = append(a.Mutations, sdk.PutMutation(keys[i], st.encode()))
 	}
-	b, e := v.s.reserve(v.ctx, h.p)
+	b, e := v.s.reserve(v.ctx, h)
 	if e != nil {
 		return e
 	}

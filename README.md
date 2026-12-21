@@ -2,7 +2,7 @@
 
 Searchlight is a multilingual full-text search service for server applications. It finds documents with an inverted index and ranks them with BM25. A search for `東京駅 Go` can require both the exact sequence `東京駅` and the word `go` in the same document.
 
-[Initial release v0.0.0](CHANGELOG.md) · [Server setup](docs/runbook.md) · [Helm](deploy/helm/searchlight-hitch/README.md) · [Go SDK](sdk/client.go)
+[Release v0.1.0](CHANGELOG.md) · [Server setup](docs/runbook.md) · [Helm](deploy/helm/searchlight-hitch/README.md) · [Go SDK](sdk/client.go)
 
 **During v0, even patch releases can change the API or storage format.** Use fresh dedicated Keyspaces with Hitch v0.19.0 for this release.
 
@@ -22,14 +22,14 @@ Each service uses Hitch independently. **Only Searchlight and Hitch are needed f
 
 ## Subprojects
 
-| Subproject | Initial tag | Contents |
+| Subproject | Release tag | Contents |
 | --- | --- | --- |
-| [pb](pb) | `pb/v0.0.0` | Protobuf schema and generated Go bindings for ConnectRPC |
-| [sdk](sdk) | `sdk/v0.0.0` | Go client for applications. Depends on pb and transport libraries only |
-| [server](server) | `server/v0.0.0` | Search engine, Hitch adapter and the four commands in the Linux image |
-| [Helm chart](deploy/helm/searchlight-hitch) | `chart/v0.0.0` | Deployment for Kubernetes, packaged with the verified Server image digest |
+| [pb](pb) | `pb/v0.1.0` | Protobuf schema and generated Go bindings for ConnectRPC |
+| [sdk](sdk) | `sdk/v0.1.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
+| [server](server) | `server/v0.1.0` | Search engine, Hitch adapter and the four commands in the Linux image |
+| [Helm chart](deploy/helm/searchlight-hitch) | `chart/v0.1.0` | Deployment for Kubernetes, packaged with the verified Server image digest |
 
-The [Go workspace](go.work) builds all three modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.0.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
+The [Go workspace](go.work) builds all three modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.1.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
 
 ## Try a query
 
@@ -71,21 +71,24 @@ func main() {
     if err != nil { log.Fatal(err) }
     results, err := client.Search(ctx, &sdk.SearchRequest{
         Index: name, Epoch: info.Epoch, Text: "東京駅 GO", Mode: sdk.Phrase,
+        ReturnFields: []string{"body"},
     })
     if err != nil { log.Fatal(err) }
     for _, hit := range results.Hits {
-        fmt.Println(hit.Id, hit.Version, hit.ScoreNanos)
+        fmt.Println(hit.Id, hit.Version, hit.ScoreNanos, hit.Fields[0].Text)
     }
 }
 ```
 
-Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdk@v0.0.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216`. Open the printed Prometheus URL to inspect [latency, saturation and storage work](docs/metrics.md). Stop the fixture with Ctrl+C to remove the test data.
+Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdk@v0.1.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216 東京駅, Go`. Open the printed Prometheus URL to inspect [latency, saturation and storage work](docs/metrics.md). Stop the fixture with Ctrl+C to remove the test data.
+
+Use `ReturnFields` for a page of up to 64 hits with original text from the same read point. Omit it for up to 100 hits with only document IDs, versions and scores. Keep field names and order unchanged when following a cursor.
 
 A Write replaces all fields. Increment the version even when recreating a deleted ID. After a lost response, keep the same version and payload and reconcile with Get. On a changed generation, restart pagination from the first page. See [the SDK integration test](sdk/integration_test.go) for deletes, retries, authorization and cursor handling.
 
 ## Development
 
-[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. Run `go test -race ./pb/... ./sdk/... ./server/...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) covers the [multilingual benchmarks](docs/benchmarks.md) and projection. Run `go test -race ./pb/... ./sdk/... ./server/...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
 
 | Start here | What it defines |
 | --- | --- |

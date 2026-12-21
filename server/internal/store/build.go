@@ -25,17 +25,37 @@ type builder struct {
 	group    []*sdk.Mutation
 }
 
-func (s *Store) reserve(ctx context.Context, p byte) (*builder, error) {
-	k := []byte{p, allocatorTag}
+func (s *Store) reserve(ctx context.Context, h head) (*builder, error) {
+	k := []byte{h.p, allocatorTag}
 	records, e := s.batch(ctx, [][]byte{k})
 	if e != nil {
 		return nil, e
 	}
-	a := records[0]
-	if len(a.GetValue()) != 8 {
-		return nil, corrupt
+	return s.reserveFrom(ctx, h, records[0])
+}
+
+// The allocator must cover every visible run, including after Open.
+// Run numbers need not be sorted after merges.
+func allocatorValue(h head, a *sdk.Record) (uint64, error) {
+	if !bytes.Equal(a.GetKey(), []byte{h.p, allocatorTag}) || len(a.GetValue()) != 8 {
+		return 0, corrupt
 	}
 	current := binary.BigEndian.Uint64(a.Value)
+	for _, r := range h.runs {
+		if current < r.run {
+			return 0, corrupt
+		}
+	}
+	return current, nil
+}
+
+func (s *Store) reserveFrom(ctx context.Context, h head, a *sdk.Record) (*builder, error) {
+	p := h.p
+	k := []byte{p, allocatorTag}
+	current, err := allocatorValue(h, a)
+	if err != nil {
+		return nil, err
+	}
 	if current == math.MaxUint64 {
 		return nil, index.ErrLimit
 	}
@@ -45,7 +65,8 @@ func (s *Store) reserve(ctx context.Context, p byte) (*builder, error) {
 		Checks:    []*sdk.Check{sdk.CheckRevision(k, a.Revision), sdk.CheckAbsent(b.key)},
 		Mutations: []*sdk.Mutation{sdk.PutMutation(k, binary.BigEndian.AppendUint64(nil, run)), sdk.PutMutation(b.key, b.state.encode())},
 	}
-	b.rev, e = s.apply(ctx, req)
+	rev, e := s.apply(ctx, req)
+	b.rev = rev
 	if e != nil {
 		return nil, e
 	}

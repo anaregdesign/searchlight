@@ -105,7 +105,7 @@ func (s *service) DescribeIndex(ctx context.Context, r *connect.Request[pb.Descr
 	}
 	c := b.Config()
 	return connect.NewResponse(&pb.DescribeIndexResponse{Epoch: c.Epoch, Fields: c.Fields, Analyzer: index.Analyzer, Limits: &pb.Limits{
-		Changes: 32, DocumentBytes: 48 << 10, DocumentUnits: 8192, QueryBytes: 4096, QueryUnits: 64, TermBytes: 256, PageSize: 100, CursorBytes: 4096, MessageBytes: 4 << 20, IdBytes: 128, Fields: 16,
+		Changes: 32, DocumentBytes: 48 << 10, DocumentUnits: 8192, QueryBytes: 4096, QueryUnits: 64, TermBytes: 256, PageSize: 100, ProjectedPageSize: index.ProjectedPageSize, CursorBytes: 4096, MessageBytes: 4 << 20, IdBytes: 128, Fields: 16,
 	}}), nil
 }
 
@@ -208,7 +208,7 @@ func (s *service) Search(ctx context.Context, r *connect.Request[pb.SearchReques
 	if err != nil {
 		return nil, err
 	}
-	q := index.Query{Limit: 20}
+	q := index.Query{Limit: 20, ReturnFields: req.ReturnFields}
 	switch req.Mode {
 	case pb.Mode_MODE_UNSPECIFIED, pb.Mode_MODE_ALL:
 		q.Mode = index.All
@@ -225,11 +225,14 @@ func (s *service) Search(ctx context.Context, r *connect.Request[pb.SearchReques
 		}
 		q.Limit = int(*req.PageSize)
 	}
+	if err := index.ValidateProjection(b.Config().Fields, q.ReturnFields, q.Limit); err != nil {
+		return nil, status(err)
+	}
 	q.Atoms, err = s.analyze("search", req.Text)
 	if err != nil {
 		return nil, status(err)
 	}
-	scope := cursorScope{principal(ctx), req.Index, req.Text, req.Epoch, q.Mode, q.Limit}
+	scope := cursorScope{principal(ctx), req.Index, req.Text, req.Epoch, q.Mode, q.Limit, q.ReturnFields}
 	if len(req.Cursor) > 0 {
 		if err = s.signer.read(scope, req.Cursor, &q); err != nil {
 			return nil, status(err)
@@ -240,8 +243,17 @@ func (s *service) Search(ctx context.Context, r *connect.Request[pb.SearchReques
 		return nil, status(e)
 	}
 	result := &pb.SearchResponse{}
-	for _, h := range page.Hits {
-		result.Hits = append(result.Hits, &pb.Hit{Id: h.ID, Version: h.Version, ScoreNanos: h.Score})
+	if len(q.ReturnFields) != 0 && len(page.Fields) != len(page.Hits) {
+		return nil, status(index.ErrCorrupt)
+	}
+	for i, h := range page.Hits {
+		hit := &pb.Hit{Id: h.ID, Version: h.Version, ScoreNanos: h.Score}
+		for _, name := range q.ReturnFields {
+			if text, ok := page.Fields[i][name]; ok {
+				hit.Fields = append(hit.Fields, &pb.Field{Name: name, Text: text})
+			}
+		}
+		result.Hits = append(result.Hits, hit)
 	}
 	if page.More {
 		if len(page.Hits) == 0 {

@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/anaregdesign/searchlight/server/internal/index"
 )
@@ -127,14 +128,23 @@ const (
 	cacheEntries = 4096
 )
 
-// view lives only for one attempt. A block cursor retains its next key
-// and byte offsets. It never pins the underlying storage between calls.
+// The owning Store fixes the Keyspace, index and epoch for the lifetime of
+// this cache. A location includes both the full physical key and its digest.
+// No head or mutable control record enters the cache. A new head selects its
+// own immutable references even after publication, merge or reclamation.
+type pageCache struct {
+	mu      sync.Mutex
+	entries map[location]*list.Element
+	lru     list.List
+	used    int64
+}
+
+// Cursors retain offsets only. One view may hold its most recently used
+// immutable page across eviction to avoid a lock per posting.
 type view struct {
 	s            *Store
 	ctx          context.Context
-	cache        map[location]*list.Element
-	lru          list.List
-	used         int64
+	hot          *page
 	hits, misses uint64
 }
 
@@ -151,18 +161,49 @@ type page struct {
 }
 
 func (s *Store) view(ctx context.Context) *view {
-	return &view{s: s, ctx: ctx, cache: make(map[location]*list.Element)}
+	return &view{s: s, ctx: ctx}
 }
 
-// release closes this attempt's cache, including after an early restart.
-// Collect demand hits and misses locally to avoid contention per posting.
 func (v *view) release() {
-	v.s.stats.cacheBytes.Add(-v.used)
 	v.s.stats.cacheHits.Add(v.hits)
 	v.s.stats.cacheMisses.Add(v.misses)
-	v.used, v.hits, v.misses = 0, 0, 0
-	v.cache = nil
-	v.lru.Init()
+	v.hits, v.misses = 0, 0
+	v.hot = nil
+}
+
+func (c *pageCache) get(at location) *page {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el := c.entries[at]; el != nil {
+		c.lru.MoveToFront(el)
+		return el.Value.(*page)
+	}
+	return nil
+}
+
+func (s *Store) remember(p *page) *page {
+	c := &s.pages
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el := c.entries[p.at]; el != nil {
+		// Another reader completed the same miss during the Hitch call.
+		c.lru.MoveToFront(el)
+		return el.Value.(*page)
+	}
+	if c.entries == nil {
+		c.entries = make(map[location]*list.Element)
+	}
+	for c.lru.Len() >= cacheEntries || c.used+p.charge > cacheBudget {
+		el := c.lru.Back()
+		old := el.Value.(*page)
+		delete(c.entries, old.at)
+		c.lru.Remove(el)
+		c.used -= old.charge
+	}
+	c.entries[p.at] = c.lru.PushFront(p)
+	c.used += p.charge
+	s.stats.cacheBytes.Store(c.used)
+	return p
 }
 
 func (v *view) missing(at location) error {
@@ -178,60 +219,78 @@ func (v *view) missing(at location) error {
 	return restart
 }
 
+// Prefetch only misses. SDK calls, digest checks and decoding run outside
+// the LRU lock. Count both prefetch and demand lookups, so a cold prefetch
+// followed by a cursor hit still registers the original miss.
 func (v *view) fetch(locations []location) error {
-	for len(locations) > 0 {
-		n := min(len(locations), maxGroup)
-		group := locations[:n]
-		locations = locations[n:]
-		keys := make([][]byte, n)
-		for i, x := range group {
-			keys[i] = x.ptr.key(x.p, x.run)
+	var batch [maxGroup]location
+	missing := batch[:0]
+	for _, at := range locations {
+		if err := v.ctx.Err(); err != nil {
+			return err
 		}
-		records, e := v.s.blocks(v.ctx, keys)
-		if e != nil {
-			return e
+		if v.s.pages.get(at) != nil {
+			v.hits++
+			continue
 		}
-		for i, at := range group {
-			if records[i] == nil {
-				return v.missing(at)
-			}
-			p, e := decodePage(at, records[i].Value)
-			if e != nil {
+		v.misses++
+		missing = append(missing, at)
+		if len(missing) == maxGroup {
+			if _, e := v.readPages(missing); e != nil {
 				return e
 			}
-			if v.cache[at] != nil {
-				continue
-			}
-			delta := p.charge
-			for v.lru.Len() >= cacheEntries || v.used+delta > cacheBudget {
-				old := v.lru.Back()
-				evicted := old.Value.(*page)
-				delta -= evicted.charge
-				delete(v.cache, evicted.at)
-				v.lru.Remove(old)
-			}
-			v.cache[at] = v.lru.PushFront(p)
-			v.used += delta
-			v.s.stats.cacheBytes.Add(delta)
+			missing = missing[:0]
 		}
 	}
+	if len(missing) != 0 {
+		_, e := v.readPages(missing)
+		return e
+	}
 	return nil
+}
+
+// Return the last page directly for single-page demand reads. A competing
+// reader may evict it immediately after insertion.
+func (v *view) readPages(group []location) (*page, error) {
+	keys := make([][]byte, len(group))
+	for i, x := range group {
+		keys[i] = x.ptr.key(x.p, x.run)
+	}
+	records, e := v.s.blocks(v.ctx, keys)
+	if e != nil {
+		return nil, e
+	}
+	var last *page
+	for i, at := range group {
+		if records[i] == nil {
+			return nil, v.missing(at)
+		}
+		p, e := decodePage(at, records[i].Value)
+		if e != nil {
+			return nil, e
+		}
+		last = v.s.remember(p)
+	}
+	return last, nil
 }
 
 func (v *view) page(at location) (*page, error) {
 	if e := v.ctx.Err(); e != nil {
 		return nil, e
 	}
-	if el := v.cache[at]; el != nil {
+	if v.hot != nil && v.hot.at == at {
 		v.hits++
-		v.lru.MoveToFront(el)
-		return el.Value.(*page), nil
+		return v.hot, nil
+	}
+	if p := v.s.pages.get(at); p != nil {
+		v.hits++
+		v.hot = p
+		return p, nil
 	}
 	v.misses++
-	if e := v.fetch([]location{at}); e != nil {
-		return nil, e
-	}
-	return v.cache[at].Value.(*page), nil
+	p, e := v.readPages([]location{at})
+	v.hot = p
+	return p, e
 }
 
 func (d *decoder) row(prev string) (string, []byte) {
@@ -258,10 +317,8 @@ func decodePage(at location, data []byte) (*page, error) {
 	if len(data) > maxBlock || len(data) < 18 || data[0] != format || !bytes.Equal(data[1:16], at.ptr.key(at.p, at.run)) || sha256.Sum256(data) != at.ptr.digest {
 		return nil, corrupt
 	}
-	// Never retain a larger transport backing buffer for a small page.
-	if cap(data) > maxBlock {
-		data = bytes.Clone(data)
-	}
+	// Own the verified bytes, independent of the transport buffer lifetime.
+	data = bytes.Clone(data)
 	d := decoder{b: data[16:]}
 	count := d.count(maxBlock / 4)
 	p := &page{at: at, body: d.data(maxBlock)}

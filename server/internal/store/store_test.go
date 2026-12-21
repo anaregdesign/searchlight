@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/server/internal/index"
 )
 
@@ -267,5 +268,19 @@ func TestRunPressureAndBoundedMaintenance(t *testing.T) {
 	}
 	if s.Stats()["hitch_calls_in_flight"] != 0 {
 		t.Fatal("resource leak")
+	}
+}
+
+func TestRolledBackAllocatorAfterOpen(t *testing.T) {
+	s := newTestStore(t, 1)
+	writeDocs(t, s, putDoc("x", 1, "one"))
+	m := s.kv.(*memorySpace)
+	m.data[string([]byte{1, allocatorTag})].Value = make([]byte, 8)
+	m.before = func(*sdk.ApplyRequest) error {
+		t.Fatal("attempted to reuse an allocated run")
+		return nil
+	}
+	if err := s.Write(t.Context(), []index.Document{putDoc("y", 1, "two")}); !errors.Is(err, index.ErrCorrupt) {
+		t.Fatal(err)
 	}
 }

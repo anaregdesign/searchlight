@@ -171,3 +171,122 @@ theorem punctuation (a b p : W) (ha : alnum a) (hb : alnum b) (hp : mid p) :
   all_goals decide
 
 end Searchlight.Boundary
+
+-- SL-02, SL-10, SL-16. One hit at the heads chosen for ranking. Field names
+-- are already validated against the schema. A missing or deleted document
+-- is represented by none. A successful projection can be the empty list.
+namespace Searchlight.Projection
+
+abbrev Fields := List (String × String)
+
+structure Document where
+  version : Nat
+  fields : Fields
+
+def lookup (key : String) : Fields → Option String
+  | [] => none
+  | (name, text) :: rest => if name = key then some text else lookup key rest
+
+def selected : List String → Fields → Fields
+  | [], _ => []
+  | name :: rest, fields =>
+    match lookup name fields with
+    | none => selected rest fields
+    | some text => (name, text) :: selected rest fields
+
+def project (requested : List String) (hitVersion : Nat) : Option Document → Option Fields
+  | none => none
+  | some d => if d.version = hitVersion then some (selected requested d.fields) else none
+
+-- Traversing requests is exact even when the selected text is "".
+theorem selectedLookup (requested : List String) (fields : Fields) (key : String) :
+    lookup key (selected requested fields) =
+      if key ∈ requested then lookup key fields else none := by
+  induction requested with
+  | nil => simp [selected, lookup]
+  | cons name rest ih =>
+    by_cases hn : key = name
+    · subst name
+      cases h : lookup key fields <;> simp [selected, h, lookup, ih]
+    · cases h : lookup name fields <;> simp [selected, h, lookup, hn, Ne.symm hn, ih]
+
+theorem requestedOrder (requested : List String) (fields : Fields) :
+    (selected requested fields).map Prod.fst =
+      requested.filter (fun key => (lookup key fields).isSome) := by
+  induction requested with
+  | nil => rfl
+  | cons name rest ih =>
+    cases h : lookup name fields <;> simp [selected, h, ih]
+
+theorem snapshotResult (requested : List String) (version : Nat)
+    (source : Option Document) (result : Fields) :
+    project requested version source = some result ↔
+      ∃ d, source = some d ∧ d.version = version ∧ selected requested d.fields = result := by
+  cases source with
+  | none => simp [project]
+  | some d => by_cases hv : d.version = version <;> simp [project, hv]
+
+-- A later independent Get cannot replace the document captured for the hit.
+theorem replacement (requested : List String) (key : String) (old newer : Document)
+    (hk : key ∈ requested) (hv : old.version < newer.version)
+    (changed : lookup key old.fields ≠ lookup key newer.fields) :
+    (project requested old.version (some old)).bind (lookup key) ≠
+      (project requested newer.version (some newer)).bind (lookup key) ∧
+    project requested old.version (some newer) = none := by
+  simp [project, selectedLookup, hk, changed, Nat.ne_of_gt hv]
+
+example : (project ["title"] 1 (some ⟨1, [("title","")]⟩)).bind (lookup "title") = some "" ∧
+    (project ["title"] 2 (some ⟨2, [("body","go")]⟩)).bind (lookup "title") = none ∧
+    project ["title"] 1 (some ⟨2, [("body","go")]⟩) = none := by decide
+
+end Searchlight.Projection
+
+-- SL-16. Times are event positions in one logical order, not wall clocks.
+-- The input contains registrations for one index. The second list stays
+-- pending for a new group with a fresh BatchGet.
+namespace Searchlight.ReadGroup
+
+structure Call where
+  arrived : Nat
+  registered : Nat
+  returned : Nat
+  deriving DecidableEq
+
+def closeGroup (cut : Nat) : List Call → List Call × List Call
+  | [] => ([], [])
+  | c :: rest =>
+    let (members, pending) := closeGroup cut rest
+    if c.registered < cut then (c :: members, pending) else (members, c :: pending)
+
+theorem admission (cut : Nat) (calls : List Call) (c : Call) :
+    (c ∈ (closeGroup cut calls).1 ↔ c ∈ calls ∧ c.registered < cut) ∧
+    (c ∈ (closeGroup cut calls).2 ↔ c ∈ calls ∧ cut ≤ c.registered) := by
+  induction calls with
+  | nil => simp [closeGroup]
+  | cons x xs ih =>
+    by_cases he : c = x
+    · subst c
+      by_cases ht : x.registered < cut <;> simp [closeGroup, ih, ht] <;> omega
+    · by_cases ht : x.registered < cut <;> simp [closeGroup, ih, ht, he]
+
+-- Only callers that actually receive this reply use its read point.
+theorem readPoint (cut start point reply : Nat) (calls : List Call)
+    (fresh : cut < start) (linear : start ≤ point ∧ point ≤ reply) :
+    ∀ c ∈ (closeGroup cut calls).1, c.arrived ≤ c.registered → reply ≤ c.returned →
+      c.arrived < point ∧ point ≤ c.returned ∧
+      ∀ publication, publication ≤ c.arrived → publication < point := by
+  intro c member arrived received
+  have registered := ((admission cut calls c).1.mp member).2
+  exact ⟨by omega, by omega, fun _ _ => by omega⟩
+
+-- Applying the same rule again selects the next interval exactly.
+example (first second : Nat) (calls : List Call) (c : Call) :
+    c ∈ (closeGroup second (closeGroup first calls).2).1 ↔
+      c ∈ calls ∧ first ≤ c.registered ∧ c.registered < second := by
+  rw [(admission _ _ _).1, (admission _ _ _).2, and_assoc]
+
+-- A caller arriving after publication 5 cannot share a read at 4 even
+-- if that read's reply is still in flight when this caller registers.
+example : closeGroup 2 [⟨0,1,9⟩, ⟨6,7,12⟩] = ([⟨0,1,9⟩], [⟨6,7,12⟩]) := by decide
+
+end Searchlight.ReadGroup

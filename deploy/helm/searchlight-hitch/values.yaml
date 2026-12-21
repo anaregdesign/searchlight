@@ -29,7 +29,7 @@ hitch:
 
 server:
   # The chart release workflow embeds the verified OCI digest here.
-  image: ghcr.io/anaregdesign/searchlight:v0.0.0
+  image: ghcr.io/anaregdesign/searchlight:v0.1.0
   replicas: 1
   metricsClientURIs: [spiffe://searchlight-fixture/metrics]
   resources:

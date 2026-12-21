@@ -67,14 +67,17 @@ type Hit struct {
 }
 
 type Query struct {
-	Atoms       []Atom
-	Mode        Mode
-	Limit       int
-	After       *Hit
-	Generations []uint64
+	ReturnFields []string
+	Atoms        []Atom
+	Mode         Mode
+	Limit        int
+	After        *Hit
+	Generations  []uint64
 }
 
 type Page struct {
+	// Fields parallels Hits when a projection is requested.
+	Fields      []map[string]string
 	Hits        []Hit
 	More        bool
 	Generations []uint64

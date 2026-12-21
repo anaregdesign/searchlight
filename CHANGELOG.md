@@ -1,5 +1,12 @@
 # Changes
 
+## v0.1.0
+
+- Use `SearchRequest.ReturnFields` to retrieve original text in rank order without extra Get calls. Keep the requested names in order across pages. The maximum is 64 hits with fields or 100 without.
+- Restart pagination after upgrading. Servers accept only cursor format 2. Drain older Servers before switching traffic and use matching SDK and bindings. Manifest format 1, `mixed-1`, Unicode data, BM25 and Hitch pins are unchanged. Retain the same registration and epoch for an existing index. No rebuild is needed for this change.
+- Reuse verified immutable blocks across requests, group reads across partitions and analyze each incoming document once. Only concurrent searches already waiting before a new head read can share its result. [Cache metrics](docs/metrics.md) now include prefetch lookups.
+- Reproduce the [workloads](docs/benchmarks.md) on three Hitch Stores. See [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) for the comparison and release evidence.
+
 ## v0.0.0
 
 Initial Searchlight distribution for server applications. This release implements [the service contract](docs/specification.md) with five ConnectRPC methods, a Go SDK and four commands.

@@ -65,6 +65,8 @@ func TestStorageMetricsCaptureSlowAndFailedSDKCalls(t *testing.T) {
 	writeDocs(t, s, putDoc("a", 1, "alpha beta"), putDoc("b", 1, "alpha"), putDoc("c", 1, "beta"), putDoc("d", 1, "other"))
 	m.before = nil
 	q := queryFor(t, "alpha beta")
+	q.Limit = 10
+	q.ReturnFields = []string{"body"}
 	m.onBlocks = func(_ [][]byte) error { time.Sleep(delay); return sdk.ErrUnavailable }
 	if _, e := s.Search(ctx, q); !errors.Is(e, sdk.ErrUnavailable) {
 		t.Fatal(e)
@@ -97,13 +99,16 @@ func TestStorageMetricsCaptureSlowAndFailedSDKCalls(t *testing.T) {
 		{hitch, "operation", "apply", "success", 7, true},
 		{hitch, "operation", "apply", "unknown", 1, false},
 		{hitch, "operation", "apply", "conflict", 1, false},
-		{hitch, "operation", "batch_get", "success", 6, false},
+		{hitch, "operation", "batch_get", "success", 4, false},
 		{hitch, "operation", "batch_get_keys", "unavailable", 1, true},
 		{hitch, "operation", "batch_get_keys", "success", 2, false},
 		{phase, "phase", "publish", "success", 1, true},
 		{phase, "phase", "publish", "unknown", 1, false},
 		{phase, "phase", "write_analysis", "success", 2, false},
 		{phase, "phase", "write_build", "success", 2, false},
+		{phase, "phase", "search_heads", "success", 2, false},
+		{phase, "phase", "search_head_batch", "success", 2, false},
+		{phase, "phase", "search_project", "success", 1, false},
 		{phase, "phase", "search_lexicon", "unavailable", 1, true},
 		{phase, "phase", "search_lexicon", "success", 1, false},
 		{phase, "phase", "search_rank", "success", 1, false},

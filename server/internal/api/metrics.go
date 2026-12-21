@@ -68,9 +68,9 @@ func storeDescriptors() map[string]storeMetric {
 	add := func(key, help string, kind prometheus.ValueType) {
 		m[key] = storeMetric{prometheus.NewDesc("searchlight_"+key, help, nil, nil), kind}
 	}
-	add("cache_bytes", "Estimated bytes held by active index read caches including metadata.", prometheus.GaugeValue)
-	add("cache_hits_total", "Demand accesses served from index block caches after prefetch.", prometheus.CounterValue)
-	add("cache_misses_total", "Demand accesses missing from index block caches after prefetch.", prometheus.CounterValue)
+	add("cache_bytes", "Estimated bytes in the shared immutable block cache including metadata.", prometheus.GaugeValue)
+	add("cache_hits_total", "Prefetch and demand lookups served by the shared immutable block cache.", prometheus.CounterValue)
+	add("cache_misses_total", "Prefetch and demand lookups missing from the shared immutable block cache.", prometheus.CounterValue)
 	add("blocks_read_total", "Index blocks read from Hitch.", prometheus.CounterValue)
 	add("block_bytes_read_total", "Bytes of index blocks read from Hitch.", prometheus.CounterValue)
 	add("write_conflicts_total", "Write attempts with conflicts or retired read points.", prometheus.CounterValue)

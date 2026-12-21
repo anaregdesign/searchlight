@@ -90,7 +90,7 @@ func TestRejectDamagedPostingAndDirectoryBytes(t *testing.T) {
 
 func TestCannotPublishUnsealedOrAppendToSealedStage(t *testing.T) {
 	s := newTestStore(t, 1)
-	b, e := s.reserve(t.Context(), 1)
+	b, e := s.reserve(t.Context(), head{p: 1})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -98,7 +98,11 @@ func TestCannotPublishUnsealedOrAppendToSealedStage(t *testing.T) {
 	if err := b.publish(&sdk.ApplyRequest{}, h); !errors.Is(err, corrupt) {
 		t.Fatal("unsealed stage", err)
 	}
-	if e = b.buildWrite(&h, []change{{doc: putDoc("a", 1, "text")}}); e != nil {
+	c, e := s.analyze(putDoc("a", 1, "text"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = b.buildWrite(&h, []change{c}); e != nil {
 		t.Fatal(e)
 	}
 	if e = b.queue(ref{kind: lexicon, ordinal: 123}.key(1, b.run), []byte("later")); !errors.Is(e, corrupt) {

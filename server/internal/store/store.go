@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/binary"
 	"errors"
 	"slices"
 	"sync/atomic"
@@ -36,6 +35,8 @@ type Store struct {
 	idle        map[string]observation
 	stats       counters
 	metrics     *metrics
+	pages       pageCache
+	searches    headReader
 }
 
 type observation struct {
@@ -100,6 +101,7 @@ func open(ctx context.Context, kv keyspace, cfg index.Config, initialize bool) (
 		return nil, err
 	}
 	s := &Store{cfg: cfg, kv: kv, calls: make(chan struct{}, 8), idle: make(map[string]observation)}
+	s.searches.slot = make(chan struct{}, 1)
 	s.cfg = s.Config()
 	m, e := s.batch(ctx, [][]byte{manifestKey})
 	if e != nil {
@@ -183,14 +185,8 @@ func (s *Store) inspect(ctx context.Context, initial bool) ([]head, error) {
 		return nil, e
 	}
 	for i, h := range hs {
-		b := rs[i].GetValue()
-		if len(b) != 8 {
-			return nil, corrupt
-		}
-		for _, r := range h.runs {
-			if binary.BigEndian.Uint64(b) < r.run {
-				return nil, corrupt
-			}
+		if _, err := allocatorValue(h, rs[i]); err != nil {
+			return nil, err
 		}
 	}
 	return hs, nil
@@ -298,7 +294,9 @@ func (s *Store) batch(ctx context.Context, keys [][]byte) ([]*sdk.Record, error)
 	return unpack(keys, r.GetResults())
 }
 
-func (s *Store) blocks(ctx context.Context, keys [][]byte) ([]*sdk.Record, error) {
+// independent reads do not participate in a common read point. Use for
+// immutable blocks or allocator revisions guarded by a later Apply.
+func (s *Store) independent(ctx context.Context, keys [][]byte) ([]*sdk.Record, error) {
 	if len(keys) == 0 || len(keys) > maxGroup {
 		return nil, index.ErrLimit
 	}
@@ -312,7 +310,11 @@ func (s *Store) blocks(ctx context.Context, keys [][]byte) ([]*sdk.Record, error
 	if e != nil {
 		return nil, readError(e)
 	}
-	rs, e := unpack(keys, rows)
+	return unpack(keys, rows)
+}
+
+func (s *Store) blocks(ctx context.Context, keys [][]byte) ([]*sdk.Record, error) {
+	rs, e := s.independent(ctx, keys)
 	if e != nil {
 		return nil, e
 	}
