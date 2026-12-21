@@ -153,6 +153,9 @@ The use column identifies the defining requirements. These terms apply across th
 | G123 | wall throughput | Successful operations or documents per second including deliberate pauses within a stage. | SL-21 |
 | G124 | Direct | Run Searchlight in the application process with an identity supplied by a trusted host. The storage route is independent. See GT02 in the [Go SDK contract](../sdks/go/contract.md). | SL-19 |
 | G125 | Remote | Use the Searchlight ConnectRPC service with a client certificate. See GT03 in the [Go SDK contract](../sdks/go/contract.md). | SL-19 |
+| G126 | URI SAN | One client certificate URI entry. See [AT03](authentication.md#glossary). | SL-02, SL-19 |
+| G127 | mTLS | Mutual verification of client and Server certificates. See [AT01](authentication.md#glossary). | SL-19 |
+| G128 | Application identity | A verified caller URI on Remote, or a URI bound by a trusted host on Direct. | SL-02, SL-19 |
 
 ### Exact spellings and scopes
 

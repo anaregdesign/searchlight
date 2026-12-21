@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/identity"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -198,7 +199,7 @@ func (h *Handler) serveRPC(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	}
-	id := clientIdentity(r)
+	id := identity.ClientIdentity(r.TLS)
 	if id == "" {
 		result = "unauthenticated"
 		_ = h.errors.Write(w, r, connect.NewError(connect.CodeUnauthenticated, errors.New("client certificate required")))

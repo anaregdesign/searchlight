@@ -1,5 +1,11 @@
 # Changes
 
+## Direct SDK and Server v0.5.0
+
+- Use one verified client certificate URI for RPCs and metrics. Replace grants with wildcards, credentials, queries or fragments before upgrading. See [authentication](docs/authentication.md).
+- Scrapes with no usable identity now receive 401 when the request reaches HTTP. A valid identity without a scrape grant receives 403. Health probes retain their existing access rules.
+- No changes to the wire schema, storage format, Remote Go client or Node.js package.
+
 ## Direct SDK and Server v0.4.0
 
 - Update all four commands and their [environment settings](docs/configuration.md) together. Hitch Direct now requires three explicit Store IDs with HTTPS origins and ports. Keep the ID for each previous array position. Remove empty values, including the variable for the other route.

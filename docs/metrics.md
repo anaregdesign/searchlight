@@ -1,5 +1,7 @@
 # Finding bottlenecks with Prometheus
 
+See [authentication](authentication.md) for the exact URI SAN and scrape grant rules. A request without an identity receives 401 if it reaches HTTP. A client with a different grant receives 403. A maintenance listener can reject a missing certificate during TLS.
+
 [Operations](operations.md) · [Runbook](runbook.md) · [Server metrics](../sdks/go/direct/internal/api/metrics.go) · [Storage metrics](../sdks/go/direct/internal/store/metrics.go)
 
 ## Collect each process separately

@@ -48,6 +48,8 @@ leaf server serverAuth "DNS:searchlight,DNS:server,IP:127.0.0.1"
 for role in reader writer metrics unknown; do
     leaf "$role" clientAuth "URI:spiffe://searchlight-fixture/$role"
 done
+leaf ambiguous clientAuth "URI:spiffe://searchlight-fixture/writer,URI:spiffe://searchlight-fixture/metrics"
+leaf unnamed clientAuth "DNS:writer"
 for key in signing-key cursor-key; do
     openssl rand -out "$key" 32
     chmod 644 "$key"

@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/anaregdesign/hitch/sdk v0.15.1
-	github.com/anaregdesign/searchlight/sdks/go/direct v0.4.0
+	github.com/anaregdesign/searchlight/sdks/go/direct v0.5.0
 )
 
 require (

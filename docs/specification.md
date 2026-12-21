@@ -1,5 +1,57 @@
 # Searchlight service contract
 
+## Scope
+
+Searchlight indexes versioned copies of text. The application owns the source documents, selects visible fields and checks user access.
+
+[Issue #14](https://github.com/anaregdesign/searchlight/issues/14) tracks the authentication change and documentation checks.
+
+## Common glossary
+
+The [Go SDK glossary](../sdks/go/contract.md#glossary) defines Client,
+Direct, Remote and trusted host. The [environment](environment.md) defines
+the product prefix and setting scope. [Authentication](authentication.md#glossary)
+defines the application identity and grant. [Prometheus](prometheus.md)
+defines handler and admission measurements. The [index and query glossary](glossary.md) covers product terms.
+
+## Requirements
+
+| IDs | Contract | Responsibility |
+| --- | --- | --- |
+| GO-01 to GO-06 | [Go SDK](../sdks/go/contract.md) | Bind the caller and execution route. Share behavior across Direct and Remote. |
+| CFG-01 to CFG-07 | [Environment](environment.md) | Load and validate the command settings before startup. |
+| AUTH-01 to AUTH-03 | [Authentication](authentication.md) | Bind one verified URI SAN to exact grants. Leave user authorization to the application. |
+| MET-01 to MET-04 | [Prometheus](prometheus.md) | Prefix product metrics and separate RPC observations from admission. |
+| OPS-01 to OPS-02 | [Health probes](prometheus.md#health-probes) | Check liveness and readiness independently after access checks. |
+| DOC-01 to DOC-03 | [Verification](verification.md) | Keep the contract, checks and README navigable in the same order across products. |
+
+## Accepted and rejected examples
+
+- **Accepted** — A writer updates an index covered by its grant. A reader queries that index.
+- **Rejected** — A reader cannot write. A metrics grant alone cannot query an index.
+
+See the [identity examples](authentication.md#accepted-and-rejected-examples)
+for missing credentials and ambiguous names.
+
+## Verification
+
+The [verification record](verification.md) maps the requirements to Lean
+claims, executable tests, assumptions and remaining limits.
+
+## Migration
+
+Direct SDK and Server v0.5.0 apply the same URI checks to index and
+metrics grants. Replace invalid grants and reissue ambiguous certificates.
+A missing scrape identity can produce 401. Probes on the Server still
+accept HTTPS without a client certificate. The maintenance listener requires
+a verified client certificate. Existing Remote SDKs keep their APIs.
+See the [runbook](runbook.md) and [scrape setup](metrics.md).
+
+See [configuration](configuration.md) for the generated settings reference
+and [Prometheus](prometheus.md) for dashboard changes.
+
+## Product contract
+
 An authorized application writes a versioned copy of text. Once that write succeeds, a fresh search through any Server sees the change or a later one. A result contains ranked document IDs, versions and any requested fields. The application can check them against the source before displaying content.
 
 [Issue #10](https://github.com/anaregdesign/searchlight/issues/10) defines the [environment contract](environment.md) and [command settings](configuration.md).

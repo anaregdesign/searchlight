@@ -3,10 +3,9 @@ package direct
 import (
 	"encoding/hex"
 	"errors"
-	"net/url"
-	"strings"
 
 	"github.com/anaregdesign/hitch/sdk"
+	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/identity"
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/index"
 )
 
@@ -25,8 +24,7 @@ type Index struct {
 func validGrants(uris []string) bool {
 	seen := make(map[string]bool)
 	for _, id := range uris {
-		u, err := url.Parse(id)
-		if err != nil || u.Host == "" || u.Scheme == "" || u.User != nil || strings.ContainsAny(id, "*?#") || u.String() != id || seen[id] {
+		if !identity.Valid(id) || seen[id] {
 			return false
 		}
 		seen[id] = true

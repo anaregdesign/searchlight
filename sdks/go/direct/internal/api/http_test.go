@@ -162,8 +162,8 @@ func TestAdmissionMetricsAndCancellation(t *testing.T) {
 		`searchlight_http_request_duration_seconds_count{operation="search",outcome="rejected"} 1`,
 		`searchlight_http_request_duration_seconds_count{operation="write",outcome="rejected"} 1`,
 	)
-	for _, role := range []string{"", "reader"} {
-		if got := sendRequest(h, t.Context(), "/metrics", role, nil).Code; got != 403 {
+	for role, want := range map[string]int{"": 401, "reader": 403} {
+		if got := sendRequest(h, t.Context(), "/metrics", role, nil).Code; got != want {
 			t.Fatalf("metrics for %q returned %d", role, got)
 		}
 	}
@@ -264,7 +264,7 @@ func TestProbeContract(t *testing.T) {
 		want         int
 	}{
 		{"POST", "/livez", 404}, {"POST", "/readyz", 404},
-		{"HEAD", "/metrics", 404}, {"GET", "/metrics", 403},
+		{"HEAD", "/metrics", 404}, {"GET", "/metrics", 401},
 	} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
