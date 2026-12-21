@@ -128,30 +128,6 @@ wait_servers() {
     test -n "$(compose ps --status running -q maintenance)"
 }
 wait_servers
-# A trusted issuer, a matching name among several, or an asserted header
-# alone must never be sufficient to identify an application.
-expect_denial() {
-    local role=$1 path=$2 want=$3 code
-    local args=(-H 'Authorization: Bearer forged' -H 'X-Client-URI: spiffe://searchlight-fixture/metrics')
-    if [[ $role != missing ]]; then
-        args+=(--cert "$SEARCHLIGHT_TEST_DIR/$role/cert.pem" --key "$SEARCHLIGHT_TEST_DIR/$role/key.pem")
-    fi
-    if [[ $path != /metrics ]]; then
-        args+=(-H 'Content-Type: application/proto' -H 'Connect-Protocol-Version: 1' --data-binary '')
-    fi
-    code=$(curl --disable --silent --show-error --noproxy '*' --max-time 5 --output /dev/null \
-        --write-out '%{http_code}' --cacert "$SEARCHLIGHT_TEST_DIR/server/ca.pem" \
-        "${args[@]}" "$SEARCHLIGHT_TEST_URL$path")
-    if [[ $code != "$want" ]]; then
-        echo "Expected $want for $role at $path, got $code" >&2
-        exit 1
-    fi
-}
-for role in missing unnamed ambiguous; do
-    expect_denial "$role" /metrics 401
-    expect_denial "$role" /searchlight.v1.SearchlightService/DescribeIndex 401
-done
-expect_denial reader /metrics 403
 prometheus="http://$(published_address prometheus 9090)"
 wait_samples() {
     local query=$1 expected=$2 reply i
@@ -183,6 +159,32 @@ if [[ ${2:-} == --serve ]]; then
     compose logs --follow server peer maintenance prometheus
     exit
 fi
+
+# Keep deliberate failures out of the clean benchmark and interactive fixtures.
+# A trusted issuer, a matching name among several, or an asserted header
+# alone must never be sufficient to identify an application.
+expect_denial() {
+    local role=$1 path=$2 want=$3 code
+    local args=(-H 'Authorization: Bearer forged' -H 'X-Client-URI: spiffe://searchlight-fixture/metrics')
+    if [[ $role != missing ]]; then
+        args+=(--cert "$SEARCHLIGHT_TEST_DIR/$role/cert.pem" --key "$SEARCHLIGHT_TEST_DIR/$role/key.pem")
+    fi
+    if [[ $path != /metrics ]]; then
+        args+=(-H 'Content-Type: application/proto' -H 'Connect-Protocol-Version: 1' --data-binary '')
+    fi
+    code=$(curl --disable --silent --show-error --noproxy '*' --max-time 5 --output /dev/null \
+        --write-out '%{http_code}' --cacert "$SEARCHLIGHT_TEST_DIR/server/ca.pem" \
+        "${args[@]}" "$SEARCHLIGHT_TEST_URL$path")
+    if [[ $code != "$want" ]]; then
+        echo "Expected $want for $role at $path, got $code" >&2
+        exit 1
+    fi
+}
+for role in missing unnamed ambiguous; do
+    expect_denial "$role" /metrics 401
+    expect_denial "$role" /searchlight.v1.SearchlightService/DescribeIndex 401
+done
+expect_denial reader /metrics 403
 
 # Test both public clients on the same index, with no Store ports on the host.
 CGO_ENABLED=0 GOOS=linux GOARCH="$(docker version --format '{{.Server.Arch}}')" \
