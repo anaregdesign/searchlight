@@ -294,7 +294,9 @@ func (s *Store) batch(ctx context.Context, keys [][]byte) ([]*sdk.Record, error)
 	return unpack(keys, r.GetResults())
 }
 
-func (s *Store) blocks(ctx context.Context, keys [][]byte) ([]*sdk.Record, error) {
+// independent reads do not participate in a common read point. Use for
+// immutable blocks or allocator revisions guarded by a later Apply.
+func (s *Store) independent(ctx context.Context, keys [][]byte) ([]*sdk.Record, error) {
 	if len(keys) == 0 || len(keys) > maxGroup {
 		return nil, index.ErrLimit
 	}
@@ -308,7 +310,11 @@ func (s *Store) blocks(ctx context.Context, keys [][]byte) ([]*sdk.Record, error
 	if e != nil {
 		return nil, readError(e)
 	}
-	rs, e := unpack(keys, rows)
+	return unpack(keys, rows)
+}
+
+func (s *Store) blocks(ctx context.Context, keys [][]byte) ([]*sdk.Record, error) {
+	rs, e := s.independent(ctx, keys)
 	if e != nil {
 		return nil, e
 	}

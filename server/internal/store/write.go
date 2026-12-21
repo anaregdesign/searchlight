@@ -80,11 +80,15 @@ func (s *Store) Write(ctx context.Context, docs []index.Document) error {
 
 func (v *view) write(ps []byte, incoming []change) error {
 	defer v.release()
-	// Read allocator revisions alongside the authoritative heads. At most
-	// 16 partitions × 2 control keys, each still guarded at its own Apply.
-	keys := make([][]byte, 2*len(ps))
-	for i, p := range ps {
-		keys[i], keys[i+len(ps)] = []byte{p, headTag}, []byte{p, allocatorTag}
+	// Only heads need a common read point. Including allocators in a
+	// cross-shard read can leave validation intents on the very records
+	// we need to reserve next. Each reservation checks its own revision.
+	keys := make([][]byte, 0, len(ps)+1)
+	for _, p := range ps {
+		keys = append(keys, []byte{p, headTag})
+	}
+	if len(ps) == 1 {
+		keys = append(keys, []byte{ps[0], allocatorTag})
 	}
 	rs, e := v.s.batch(v.ctx, keys)
 	if e != nil {
@@ -143,13 +147,23 @@ func (v *view) write(ps []byte, incoming []change) error {
 			return index.ErrLimit
 		}
 	}
+	allocators := rs[len(ps):]
+	if len(ps) > 1 {
+		for i, p := range ps {
+			keys[i] = []byte{p, allocatorTag}
+		}
+		allocators, e = v.s.independent(v.ctx, keys)
+		if e != nil {
+			return e
+		}
+	}
 	var a sdk.ApplyRequest
 	for i, h := range hs {
 		a.Checks = append(a.Checks, sdk.CheckRevision(h.key(), h.rev))
 		if len(changes[h.p]) == 0 {
 			continue
 		}
-		b, e := v.s.reserveFrom(v.ctx, h, rs[len(ps)+i])
+		b, e := v.s.reserveFrom(v.ctx, h, allocators[i])
 		if errors.Is(e, index.ErrAborted) {
 			// A competing reservation changes no visible data. Refresh
 			// just this allocator once on confirmed conflict, otherwise

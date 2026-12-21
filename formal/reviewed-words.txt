@@ -14,24 +14,24 @@ article articles artifact artifacts as ascending ascii assert assertions assign 
 assignments assume assumed assumes assumption assumptions asynchronous at atom atomic atoms
 attach attempt attempts attribute attributes audiences audit audits authentic authenticate
 authenticated authenticates authentication authoritative authorities authority authorization
-authorize authorized automated automatic available avgdl avoid axiom b back backed backend
-background backlog backup backups backward balanced base base-128 baseline baseline-projection
-baseline_dir bash batch batch_get batch_get_keys batches batchget batchgetkeys bc be because
-become becomes before begin begins behind belongs below bench benchmark benchmarks
-benchmarkstoreworkload benchmem benchtime benefit beside best between beyond big-endian bigram
-bigrams billionths binary bind binding bindings binds bit blindly block block_bytes_read_total
-blocks bm body boolean boosts both bottlenecks bottom bound boundaries boundary bounded bounds
-branch break breaking breaks bring broke bucket budget budgets buf buffer buffers build builder
-building builds bulk bulkapply bulletins bundled business busy but by byte byte-for-byte bytes
-c ca cache cache_misses_total cached caches cafe café calculations calibrate call caller
-caller-supplied callers calls can cancel canceled cancellation cancelled candidate
-candidate_dir candidates cannot cap capacity capitalization capped caps captured captures
-carries carry carrying case case-sensitive casefolding cases catalog catch-up catches
-categories category cause cba cd cert certificate certificates certify cgo_enabled change
-changed changes changing character characters charge charged chart charts check check-contracts
-check-differential check-hitch check-negative checked checking checkout checkpoint checks
-checksums child children chinese choice choices choose chosen churn ci cidr cidrs claimed
-claims class classes classical clean cleanup clear client clients clocks close
+authorize authorized automated automatic available avgdl avoid avoids axiom b back backed
+backend background backlog backup backups backward balanced base base-128 baseline
+baseline-projection baseline_dir bash batch batch_get batch_get_keys batches batchget
+batchgetkeys bc be because become becomes before begin begins behind belongs below bench
+benchmark benchmarks benchmarkstoreworkload benchmem benchtime benefit beside best between
+beyond big-endian bigram bigrams billionths binary bind binding bindings binds bit blindly
+block block_bytes_read_total blocks bm body boolean boosts both bottlenecks bottom bound
+boundaries boundary bounded bounds branch break breaking breaks bring broke bucket budget
+budgets buf buffer buffers build builder building builds bulk bulkapply bulletins bundled
+business busy but by byte byte-for-byte bytes c ca cache cache_misses_total cached caches cafe
+café calculations calibrate call caller caller-supplied callers calls can cancel canceled
+cancellation cancelled candidate candidate_dir candidates cannot cap capacity capitalization
+capped caps captured captures carries carry carrying case case-sensitive casefolding cases
+catalog catch-up catches categories category cause cba cd cert certificate certificates certify
+cgo_enabled change changed changes changing character characters charge charged chart charts
+check check-contracts check-differential check-hitch check-negative checked checking checkout
+checkpoint checks checksums child children chinese choice choices choose chosen churn ci cidr
+cidrs claimed claims class classes classical clean cleanup clear client clients clocks close
 closeidleconnections cluster cluster-wide clusters cmd cni co-location code codes cold collect
 collection collector column com combination combined combining comes command command-line
 commands commit commitoutcomeunknown committed common compaction comparator compare compared

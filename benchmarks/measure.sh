@@ -18,9 +18,13 @@ jq -n --arg mode "$SEARCHLIGHT_HITCH_MODE" --arg image "$image" --arg revision "
     --arg fixture "$(cat scripts/check-hitch.sh deploy/test-pki.sh deploy/compose/{compose,prometheus,subnet}.yaml | shasum -a 256 | cut -d' ' -f1)" \
     --argjson docker "$(docker info --format '{"cpus":{{.NCPU}},"memory":{{.MemTotal}},"arch":"{{.Architecture}}","version":"{{.ServerVersion}}"}')" \
     '{mode:$mode,image_id:$image,image_source:$revision,image_reference:$ref,checkout:$commit,dirty:$dirty,go:$go,started:$utc,runner_sha256:$runner,fixture_sha256:$fixture,docker:$docker}' > "$out/environment.json"
-"$work/bench" -scenario "${SEARCHLIGHT_BENCH_SCENARIO:-transit}" \
+if ! "$work/bench" -scenario "${SEARCHLIGHT_BENCH_SCENARIO:-transit}" \
     -documents "${SEARCHLIGHT_BENCH_DOCUMENTS:-512}" -samples "${SEARCHLIGHT_BENCH_SAMPLES:-40}" \
-    -projection="${SEARCHLIGHT_BENCH_PROJECTION:-true}" > "$out/workload.json"
+    -projection="${SEARCHLIGHT_BENCH_PROJECTION:-true}" > "$out/workload.json"; then
+    jq -c '{scenario,error,errors,failed:[.stages[]? | select(.errors>0) | {name,rpc_errors,first_error}]}' \
+        "$out/workload.json" >&2
+    exit 1
+fi
 
 # Only this benchmark calls the Server on the new fixture. Wait for a
 # scrape containing the final RPC before accepting the related measurements.

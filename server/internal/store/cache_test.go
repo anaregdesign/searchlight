@@ -249,9 +249,9 @@ func TestWriteGroupsHeadAllocatorAndDocumentReads(t *testing.T) {
 	writeDocs(t, s, corpus(0, 32, 1)...)
 	kv.resetCounts()
 	writeDocs(t, s, corpus(0, 32, 2)...)
-	// One control read, one newest document-root read and unchanged
-	// guarded allocation, staging, sealing and publication.
-	if kv.calls-kv.applies != 2 || kv.blocks != 8 || kv.applies != 3*8+1 {
+	// One head read, one grouped document read, one independent
+	// allocator read. No incidental conflicts or extra block charges.
+	if kv.calls-kv.applies != 3 || kv.blocks != 8 || s.Stats()["blocks_read_total"] != 8 || kv.applies != 3*8+1 {
 		t.Fatal(kv.calls, kv.blocks, kv.applies)
 	}
 }

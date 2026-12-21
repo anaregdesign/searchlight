@@ -24,7 +24,11 @@ func (m *countedSpace) BatchGet(ctx context.Context, r *sdk.BatchGetRequest) (*s
 }
 func (m *countedSpace) BatchGetKeys(ctx context.Context, keys [][]byte) ([]*sdk.BatchGetResult, error) {
 	m.calls++
-	m.blocks += len(keys)
+	for _, key := range keys {
+		if len(key) == 15 {
+			m.blocks++
+		}
+	}
 	return m.memorySpace.BatchGetKeys(ctx, keys)
 }
 func (m *countedSpace) Apply(ctx context.Context, r *sdk.ApplyRequest) (*sdk.ApplyResponse, error) {
