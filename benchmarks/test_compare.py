@@ -41,11 +41,16 @@ def fixture(folder, projection):
         metrics.append(dict(metric=metric, value=value))
 
     for op, value in dict(describe=1, write=4, search=12, get=3 if projection else 13, analyze=0).items():
+        method = "DescribeIndex" if op == "describe" else op.capitalize()
+        add("rpc_duration_seconds_count", value, method=method)
+        add("rpc_requests_total", value, method=method, code="ok")
+        add("http_admitted_requests_total", value, operation=op, outcome="success")
+        add("http_admitted_requests_total", 0, operation=op, outcome="error")
         if value:
-            add("rpc_duration_seconds_count", value, operation=op, outcome="success")
-        add("calls_total", value, operation=op)
-        add("failures_total", 0, operation=op)
-        add("admission_rejected_total", 0, operation=op)
+            add("http_request_duration_seconds_count", value, operation=op, outcome="success")
+    for pool in ("search", "write", "other"):
+        for reason in ("overloaded", "working_bytes", "draining"):
+            add("rpc_admission_rejections_total", 0, pool=pool, reason=reason)
     add("blocks_read_total", 80, index="articles")
     for op in ("apply", "batch_get", "batch_get_keys"):
         add("hitch_request_duration_seconds_count", 10, operation=op, outcome="success", index="articles")
@@ -108,8 +113,14 @@ class CompareTests(unittest.TestCase):
             ("workload", lambda r: r["stages"][0].update(p95_ms=float("nan"))),
             ("metrics", lambda rows: rows[0].update(value=0)),
             # Preserve the total while moving a sample from write to describe.
-            ("metrics", lambda rows: (rows[0].update(value=2), rows[4].update(value=3))),
-            ("metrics", lambda rows: rows[2].update(value=1)),
+            ("metrics", lambda rows: (rows[0].update(value=2), rows[5].update(value=3))),
+            ("metrics", lambda rows: rows[1]["metric"].update(code="internal")),
+            ("metrics", lambda rows: rows[1]["metric"].update(method="describe")),
+            ("metrics", lambda rows: rows[0]["metric"].update(outcome="success")),
+            ("metrics", lambda rows: rows[0]["metric"].pop("method")),
+            ("metrics", lambda rows: rows[3].update(value=1)),
+            ("metrics", lambda rows: rows[4]["metric"].update(outcome="rejected")),
+            ("metrics", lambda rows: next(r for r in rows if "reason" in r["metric"]).update(value=1)),
             ("metrics", lambda rows: rows.append(rows[0])),
         ):
             with self.subTest(file=name, line=edit.__code__.co_firstlineno):

@@ -230,7 +230,7 @@ func TestIntegration(t *testing.T) {
 		body, err := io.ReadAll(res.Body)
 		res.Body.Close()
 		check(err)
-		if role == "reader" && res.StatusCode != 403 || role == "metrics" && (res.StatusCode != 200 || !bytes.Contains(body, []byte("searchlight_calls_total")) || bytes.Contains(body, []byte("term0999"))) {
+		if role == "reader" && res.StatusCode != 403 || role == "metrics" && (res.StatusCode != 200 || !bytes.Contains(body, []byte(`searchlight_rpc_requests_total{code="ok",method="Search"}`)) || bytes.Contains(body, []byte("term0999"))) {
 			t.Fatalf("metrics grant %s: %v", role, res.Status)
 		}
 	}

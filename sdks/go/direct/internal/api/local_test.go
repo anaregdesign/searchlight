@@ -120,6 +120,13 @@ func TestDirectAndRPCShareAdmission(t *testing.T) {
 	if w := sendRequest(handler, t.Context(), rpc.SearchlightServiceSearchProcedure, "reader", searchBody(t)); w.Code != 429 {
 		t.Fatalf("concurrent RPC: %d", w.Code)
 	}
+	requireSamples(t, h,
+		`searchlight_rpc_admission_in_flight{pool="search"} 1`,
+		`searchlight_rpc_admission_rejections_total{pool="search",reason="overloaded"} 1`,
+		`searchlight_rpc_duration_seconds_count{method="Search"} 0`,
+		`searchlight_rpc_in_flight{method="Search"} 0`,
+		`searchlight_http_request_duration_seconds_count{operation="search",outcome="rejected"} 1`,
+	)
 	cancel()
 	if e := <-done; connect.CodeOf(e) != connect.CodeCanceled || h.reserved.Load() != 0 {
 		t.Fatalf("cancellation: %v", e)
