@@ -12,6 +12,9 @@ import (
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/index"
 )
 
+// MaintenanceTopic has a single partition in each participating Keyspace.
+const MaintenanceTopic = "searchlight-maintenance"
+
 // Delta counts changes in document membership, independent of term frequency.
 func Delta(before, after bool) int64 {
 	switch {
@@ -181,6 +184,12 @@ func (v *view) write(ps []byte, incoming []change) error {
 		if err := b.publish(&a, h); err != nil {
 			return err
 		}
+	}
+	// A changed batch has at least one head Put. One marker on its first
+	// key shares the entire commit decision, even across shards. A merge
+	// never enters this path. Do not retry an uncertain Apply without it.
+	if v.s.notify {
+		a.Publications = []*sdk.Publication{{TopicId: MaintenanceTopic, Key: a.Mutations[0].Key, Payload: []byte{1}}}
 	}
 	return v.s.metrics.phase("publish", func() error {
 		_, e := v.s.apply(v.ctx, &a)

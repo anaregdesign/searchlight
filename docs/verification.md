@@ -31,6 +31,7 @@ scripts/check-environment.sh
 scripts/check-operations.sh
 scripts/check-authentication.sh
 scripts/check-hosting.sh
+scripts/check-maintenance.sh
 scripts/check-modules.sh
 scripts/check-hitch.sh
 ```
@@ -58,6 +59,16 @@ scripts/check-hitch.sh
 The admission comparison enumerates all four step histories of request, finish and drain under two budgets. Each Write reserves 384 MiB. One case has one slot and 768 MiB. The other has nine slots and 384 MiB. Compare occupied slots and reserved bytes at every step. A finish with no active request leaves the state unchanged.
 
 The [external consumer](../scripts/testdata/hosting_test.go) exercises all five RPCs and checks identity, cursor continuity, protected metrics and drain in both Hitch modes. Require the live jobs to pass before treating that evidence as complete. The [module checks](../scripts/check-modules.sh) stage unpublished dependencies locally. The [release workflow](../.github/workflows/release.yml) verifies the Server tag separately in a clean consumer with `GOWORK=off` and no local replacement.
+
+### Maintenance evidence
+
+[Issue #18](https://github.com/anaregdesign/searchlight/issues/18) extends dd7cad3. The [maintenance contract](maintenance.md) applies to the same revision as this record. [CI](../.github/workflows/ci.yml) checks the [Lean model](../formal/Maintenance.lean) and theorem signatures and compares 168 scheduling decisions and ten stage observations against Go. These cases cover both modes, successful and failed passes, repeated and unrelated notifications and exact deadline boundaries.
+
+| ID | Proven | Tested | Assumed | Unverified |
+| --- | --- | --- | --- | --- |
+| SL-EVT-01 | `budget` bounds checks, mutations and one marker for up to 16 partitions | `TestTransactionalNotification` checks all 16 partitions, an uncertain reply and identical retry. `TestPublicationFailureCannotDowngrade` checks rejection. | Hitch atomically commits accepted obligations | Production retention pressure and throughput |
+| SL-EVT-02 | `startup`, `isolated`, `coalesced`, `bounded`, `recovery`, `after_pass` and `guarded` constrain wakeups, deadlines and acknowledgment | `TestLeanMaintenance`, `TestLeanStageDeadline`, `TestExpiryAndReplacement`, `TestNotifyIsolatedReconciliation` and `TestDeliveryCoalescesAndConfirmsOnlySuccess` exercise the worker, including duplicate events and conflicts | Monotonic process time, fair scheduling and eventual storage availability | Unbounded progress and permanent failures |
+| SL-EVT-03 | `startup` makes each initial pass due | `TestMaintenanceConfiguration`, `TestCloseJoinsWorker` and `TestHostedServer` cover settings, release order and independent clients on two Keyspaces. Live Direct and Gateway runs read the durable Group position after worker replacement | Operator provisions the same Topic on each Store | Full cluster restore and fleet rollout |
 
 ## Product evidence
 

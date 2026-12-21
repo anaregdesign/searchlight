@@ -13,7 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go/direct"
 	"github.com/anaregdesign/searchlight/server/hosting"
 	"github.com/anaregdesign/searchlight/server/internal/config"
@@ -54,6 +53,9 @@ func commandResult(ctx context.Context, cfg config.Config, err error) error {
 }
 
 func run(ctx context.Context, cfg config.Config) error {
+	if cfg.Command == config.Maintain {
+		return maintain(ctx, cfg)
+	}
 	client, err := transport.ConnectHitch(cfg.Hitch)
 	if err != nil {
 		return err
@@ -64,14 +66,12 @@ func run(ctx context.Context, cfg config.Config) error {
 		return direct.Rebuild(ctx, client, cfg.RebuildSource, cfg.Indexes[0])
 	case config.Initialize:
 		return direct.Initialize(ctx, client, cfg.Indexes)
-	case config.Maintain:
-		return maintain(ctx, client, cfg)
 	default:
 		return errors.New("invalid command")
 	}
 }
 
-func maintain(ctx context.Context, client *sdk.Client, cfg config.Config) error {
+func maintain(ctx context.Context, cfg config.Config) error {
 	if ctx.Err() != nil && !cfg.MaintainOnce {
 		return nil
 	}
@@ -83,10 +83,11 @@ func maintain(ctx context.Context, client *sdk.Client, cfg config.Config) error 
 			return err
 		}
 	}
-	worker, err := direct.OpenMaintenance(ctx, client, cfg.Indexes, cfg.MetricsReaders)
+	worker, err := hosting.OpenMaintenance(ctx, config.ForMaintenance(cfg))
 	if err != nil {
 		return err
 	}
+	defer worker.Close()
 	if cfg.MaintainOnce {
 		return worker.Once(ctx)
 	}
@@ -105,7 +106,7 @@ func maintain(ctx context.Context, client *sdk.Client, cfg config.Config) error 
 		defer srv.Close()
 		stopped = done
 	}
-	err = worker.RunWorkers(work, func(error) { log.Print("maintenance interrupted, retrying") })
+	err = worker.RunWorkers(work)
 	if errors.Is(err, context.Canceled) && work.Err() != nil {
 		select {
 		case failure := <-stopped:

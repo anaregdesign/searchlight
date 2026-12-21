@@ -110,6 +110,9 @@ jobs:
       - name: Compare hosting decisions with Lean
         run: ../scripts/check-hosting.sh
 
+      - name: Compare maintenance decisions with Lean
+        run: ../scripts/check-maintenance.sh
+
       - name: Check specifications and client identities
         run: ../scripts/check-authentication.sh
 

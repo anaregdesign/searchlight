@@ -19,7 +19,7 @@ func TestOnlyLongRunningRolesAcceptGracefulShutdown(t *testing.T) {
 			}
 		}
 	}
-	if err := maintain(ctx, nil, config.Config{Command: config.Maintain}); err != nil {
+	if err := maintain(ctx, config.Config{Command: config.Maintain}); err != nil {
 		t.Fatal(err)
 	}
 	errOperational := errors.New("operational error")

@@ -54,12 +54,7 @@ func LoadListener(lookup Lookup) (string, TLSFiles, error) {
 func Load(command string, lookup Lookup) (Config, error) {
 	env := &environment{lookup: lookup}
 	c := Config{Command: command}
-	route := readRoute(env)
-	c.Hitch = Hitch{
-		Mode: route.Mode, Seeds: route.Seeds, Endpoint: route.Endpoint,
-		TLS: TLSFiles{CA: read(env, hitchCA), Certificate: read(env, hitchCert), Key: read(env, hitchKey)},
-	}
-	c.Indexes = read(env, indexes)
+	c.loadStorage(env)
 	switch command {
 	case Server:
 		c.CursorKeyFile = read(env, cursorKey)
@@ -93,4 +88,46 @@ func Load(command string, lookup Lookup) (Config, error) {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+func (c *Config) loadStorage(env *environment) {
+	route := readRoute(env)
+	c.Hitch = Hitch{
+		Mode: route.Mode, Seeds: route.Seeds, Endpoint: route.Endpoint,
+		TLS: TLSFiles{CA: read(env, hitchCA), Certificate: read(env, hitchCert), Key: read(env, hitchKey)},
+	}
+	c.Indexes = read(env, indexes)
+}
+
+// MaintenanceConfig contains no listener, signal or one-shot policy.
+type MaintenanceConfig struct {
+	storage Config
+}
+
+func LoadMaintenance(lookup Lookup) (MaintenanceConfig, error) {
+	if lookup == nil {
+		return MaintenanceConfig{}, errors.New("missing maintenance settings lookup")
+	}
+	env := &environment{lookup: lookup}
+	var c Config
+	c.loadStorage(env)
+	if env.err != nil {
+		return MaintenanceConfig{}, env.err
+	}
+	return ForMaintenance(c), nil
+}
+
+func ForMaintenance(c Config) MaintenanceConfig {
+	return MaintenanceConfig{storage: Config{Indexes: c.Indexes, Hitch: c.Hitch, MetricsReaders: c.MetricsReaders}}
+}
+
+func Storage(c MaintenanceConfig) Config { return c.storage }
+
+// Keyspaces returns the dedicated storage names in registration order.
+func (c MaintenanceConfig) Keyspaces() []string {
+	out := make([]string, len(c.storage.Indexes))
+	for i, reg := range c.storage.Indexes {
+		out[i] = reg.Keyspace
+	}
+	return out
 }

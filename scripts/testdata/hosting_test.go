@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	hitch "github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go"
 	"github.com/anaregdesign/searchlight/server/hosting"
 	"google.golang.org/protobuf/proto"
@@ -33,7 +36,12 @@ func TestServingModule(t *testing.T) {
 		"SEARCHLIGHT_CURSOR_KEY_FILE":         "cursor-key",
 		"SEARCHLIGHT_INDEXES":                 `[{"name":"test","keyspace":"main","fields":["body"]}]`,
 	}
-	cfg, err := hosting.Load(func(name string) (string, bool) { v, ok := env[name]; return v, ok })
+	lookup := func(name string) (string, bool) { v, ok := env[name]; return v, ok }
+	maintenance, err := hosting.LoadMaintenance(lookup)
+	if err != nil || !slices.Equal(maintenance.Keyspaces(), []string{"main"}) {
+		t.Fatal("worker settings", err)
+	}
+	cfg, err := hosting.Load(lookup)
 	if err != nil || cfg.ClientCAFile() != "clients.pem" || len(cfg.Keyspaces()) != 1 || cfg.Keyspaces()[0] != "main" || len(cfg.MetricsReaders) != 1 || cfg.MetricsReaders[0] != "spiffe://test/metrics" {
 		t.Fatalf("invalid settings: %v", err)
 	}
@@ -45,7 +53,7 @@ func TestHostedServer(t *testing.T) {
 	if os.Getenv("SEARCHLIGHT_TEST_HOSTING") != "1" {
 		t.Skip("run scripts/check-hitch.sh")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	must := func(err error) {
 		t.Helper()
@@ -76,6 +84,17 @@ func TestHostedServer(t *testing.T) {
 		must(err)
 		return cert
 	}
+	workerConfig, err := hosting.LoadMaintenance(os.LookupEnv)
+	must(err)
+	if !slices.Equal(workerConfig.Keyspaces(), []string{"articles", "secondary"}) {
+		t.Fatal("maintenance registration")
+	}
+	worker, err := hosting.OpenMaintenance(ctx, workerConfig)
+	must(err)
+	t.Cleanup(func() { must(worker.Close()) })
+	done := make(chan error, 1)
+	go func() { done <- worker.RunWorkers(ctx) }()
+	observer := observeMaintenance(t, must)
 	cfg, err := hosting.Load(os.LookupEnv)
 	must(err)
 	if cfg.ClientCAFile() != "/tls/ca.pem" || len(cfg.Keyspaces()) != 2 {
@@ -150,6 +169,10 @@ func TestHostedServer(t *testing.T) {
 	code(err, connect.CodeNotFound)
 	must(write(hosted, "host-a"))
 	must(write(standalone, "host-b"))
+	// A hosted writer and an independently connected worker share only
+	// Hitch. Denied calls and the unmodified standalone writer emit nothing.
+	observer("secondary", 1)
+	observer("articles", 0)
 	req := &sdk.GetRequest{Index: name, Epoch: epoch, Id: "host-a"}
 	a, err := hosted.Get(ctx, req)
 	must(err)
@@ -214,5 +237,76 @@ func TestHostedServer(t *testing.T) {
 	must(err)
 	if len(page.Hits) != 1 || !proto.Equal(page, next) {
 		t.Fatal("cursor failed across hosts or reopen")
+	}
+	must(worker.Close())
+	must(worker.Close())
+	if err := <-done; err != context.Canceled {
+		t.Fatal("shutdown", err)
+	}
+	// Commit while no subscriber is running. A new worker must take the
+	// lease, recompute from durable state and consume the missed notification.
+	must(write(client(fresh, "writer"), "host-c"))
+	replacement, err := hosting.OpenMaintenance(ctx, workerConfig)
+	must(err)
+	defer replacement.Close()
+	must(replacement.Once(ctx))
+	go func() { done <- replacement.RunWorkers(ctx) }()
+	observer("secondary", 2)
+	must(replacement.Close())
+	if err := <-done; err != context.Canceled {
+		t.Fatal("replacement", err)
+	}
+}
+
+// Observe the durable subscription through the public Hitch API, without
+// inspecting worker internals or deriving success from polling alone.
+func observeMaintenance(t *testing.T, must func(error)) func(string, uint64) {
+	read := func(path string) []byte { t.Helper(); v, err := os.ReadFile(path); must(err); return v }
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(read("/hitch/ca.pem")) {
+		t.Fatal("invalid root")
+	}
+	pair, err := tls.LoadX509KeyPair("/hitch/cert.pem", "/hitch/key.pem")
+	must(err)
+	credentials := hitch.Credentials{Certificate: pair, RootCAs: pool}
+	var hc *hitch.Client
+	switch os.Getenv("SEARCHLIGHT_HITCH_MODE") {
+	case "direct":
+		c := hitch.DirectConfig{Credentials: credentials}
+		for entry := range strings.SplitSeq(os.Getenv("SEARCHLIGHT_HITCH_SEEDS"), ",") {
+			id, origin, ok := strings.Cut(entry, "=")
+			if !ok {
+				t.Fatal("expected explicit seed IDs")
+			}
+			n, e := strconv.ParseUint(id, 10, 64)
+			must(e)
+			c.SeedStores = append(c.SeedStores, hitch.SeedStore{StoreID: n, Origin: origin})
+		}
+		hc, err = hitch.NewDirectClient(c)
+	case "gateway":
+		hc, err = hitch.NewGatewayClient(hitch.GatewayConfig{Credentials: credentials, Endpoint: os.Getenv("SEARCHLIGHT_HITCH_ENDPOINT")})
+	default:
+		t.Fatal("missing Hitch route")
+	}
+	must(err)
+
+	t.Cleanup(hc.Close)
+	return func(name string, want uint64) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 55*time.Second)
+		defer cancel()
+		space, err := hc.Keyspace(name)
+		must(err)
+		for {
+			state, err := space.Inspect(ctx, hitch.Subscription{TopicID: "searchlight-maintenance", Group: "searchlight-maintain"})
+			must(err)
+			if state.NextOffset == want && state.EndOffset == want {
+				return
+			}
+			if state.NextOffset > want || state.EndOffset > want || ctx.Err() != nil {
+				t.Fatalf("%s acknowledged %d end %d want %d", name, state.NextOffset, state.EndOffset, want)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 }

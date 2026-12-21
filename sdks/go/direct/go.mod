@@ -4,6 +4,7 @@ go 1.26.11
 
 require (
 	connectrpc.com/connect v1.21.1
+	github.com/anaregdesign/hitch/pb v0.14.0
 	github.com/anaregdesign/hitch/sdk v0.15.1
 	github.com/anaregdesign/searchlight/pb v0.1.0
 	github.com/anaregdesign/searchlight/sdks/go v0.3.0
@@ -13,7 +14,6 @@ require (
 )
 
 require (
-	github.com/anaregdesign/hitch/pb v0.14.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
