@@ -5,8 +5,8 @@ if (( $# == 0 )); then
     "$0" direct
     exec "$0" gateway
 fi
-if [[ $1 != direct && $1 != gateway ]] || (( $# > 2 )) || [[ $# == 2 && $2 != --serve ]]; then
-    echo 'usage: scripts/check-hitch.sh [direct|gateway [--serve]]' >&2
+if [[ $1 != direct && $1 != gateway ]] || (( $# > 2 )) || [[ $# == 2 && $2 != --serve && $2 != --benchmark ]]; then
+    echo 'usage: scripts/check-hitch.sh [direct|gateway [--serve|--benchmark]]' >&2
     exit 2
 fi
 cd -- "$(dirname -- "$0")/.."
@@ -130,6 +130,11 @@ wait_samples() {
 }
 targets=maintenance:8080,peer:8080,server:8080
 wait_samples 'up{job="searchlight"}' "$targets"
+if [[ ${2:-} == --benchmark ]]; then
+    export SEARCHLIGHT_BENCH_PROMETHEUS="$prometheus"
+    benchmarks/measure.sh "$work" "$(compose ps -q server)"
+    exit
+fi
 if [[ ${2:-} == --serve ]]; then
     printf 'Searchlight %s\nWriter credentials %s/writer\nPrometheus %s\nStop with Ctrl+C.\n' \
         "$SEARCHLIGHT_TEST_URL" "$SEARCHLIGHT_TEST_DIR" "$prometheus"

@@ -6,4 +6,4 @@ use (
 	./server
 )
 
-replace github.com/anaregdesign/searchlight/pb v0.0.0 => ./pb
+replace github.com/anaregdesign/searchlight/pb v0.1.0 => ./pb

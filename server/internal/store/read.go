@@ -47,6 +47,9 @@ func (s *Store) Search(ctx context.Context, q index.Query) (index.Page, error) {
 	if q.Limit < 1 || q.Limit > 100 || q.Mode > index.Phrase || len(q.Atoms) == 0 {
 		return index.Page{}, index.ErrInvalid
 	}
+	if err := index.ValidateProjection(s.cfg.Fields, q.ReturnFields, q.Limit); err != nil {
+		return index.Page{}, err
+	}
 	keys := make(map[string]bool)
 	units := 0
 	for _, a := range q.Atoms {
@@ -83,15 +86,6 @@ type termLists struct {
 // Read only lexicons in the first pass. A term's descriptors retain no
 // block buffers, only a reference or <=256 bytes of inline postings.
 func (v *view) lexicons(h head, terms []string) ([]termLists, error) {
-	var roots []location
-	for _, r := range h.runs {
-		if r.terms.kind != 0 {
-			roots = append(roots, location{h.p, r.run, r.terms})
-		}
-	}
-	if e := v.fetch(roots); e != nil {
-		return nil, e
-	}
 	result := make([]termLists, len(terms))
 	for i, t := range terms {
 		l := termLists{term: t}
@@ -124,7 +118,12 @@ func (v *view) lexicons(h head, terms []string) ([]termLists, error) {
 
 func (v *view) search(q index.Query, terms []string) (index.Page, error) {
 	defer v.release()
-	hs, e := v.s.heads(v.ctx, v.s.partitions())
+	var hs []head
+	e := v.s.metrics.phase("search_heads", func() error {
+		var err error
+		hs, err = v.s.searchHeads(v.ctx)
+		return err
+	})
 	if e != nil {
 		return index.Page{}, e
 	}
@@ -146,7 +145,25 @@ func (v *view) search(q index.Query, terms []string) (index.Page, error) {
 	df := make(map[string]uint64, len(terms))
 	plans := make([][]termLists, len(hs))
 	if err := v.s.metrics.phase("search_lexicon", func() error {
+		// Batch roots across partitions, then consume that window before
+		// opening more. Each partition has at most maxRuns <= maxGroup.
+		next := 0
 		for i, h := range hs {
+			if i == next {
+				var batch [maxGroup]location
+				roots := batch[:0]
+				for next < len(hs) && len(roots)+len(hs[next].runs) <= maxGroup {
+					for _, r := range hs[next].runs {
+						if r.terms.kind != 0 {
+							roots = append(roots, location{hs[next].p, r.run, r.terms})
+						}
+					}
+					next++
+				}
+				if e := v.fetch(roots); e != nil {
+					return e
+				}
+			}
 			plans[i], e = v.lexicons(h, terms)
 			if e != nil {
 				return e
@@ -167,6 +184,12 @@ func (v *view) search(q index.Query, terms []string) (index.Page, error) {
 			return e
 		}
 		for i, h := range hs {
+			// Every term is necessary in All and Phrase. Only skip a
+			// partition after validating every lexicon and global statistic.
+			// A zero delta (or zero net frequency) is not an absent list.
+			if q.Mode != index.Any && slices.ContainsFunc(plans[i], func(l termLists) bool { return len(l.lists) == 0 }) {
+				continue
+			}
 			if e = v.rank(h, plans[i], scorer, top); e != nil {
 				return e
 			}
@@ -175,7 +198,13 @@ func (v *view) search(q index.Query, terms []string) (index.Page, error) {
 		page = top.Page(gens)
 		return nil
 	})
-	return page, err
+	if err == nil {
+		err = v.project(hs, q.ReturnFields, &page)
+	}
+	if err != nil {
+		return index.Page{}, err
+	}
+	return page, nil
 }
 
 type termStream struct {

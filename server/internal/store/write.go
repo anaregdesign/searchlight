@@ -26,21 +26,34 @@ func Delta(before, after bool) int64 {
 
 type change struct {
 	old, doc index.Document
+	after    map[string]index.Posting
+	length   uint32
+}
+
+// Reuse validated incoming postings across publication attempts. The old
+// state still comes from the heads observed by each individual attempt.
+func (s *Store) analyze(doc index.Document) (change, error) {
+	after, length, err := index.Index(s.cfg.Fields, doc)
+	return change{doc: doc, after: after, length: length}, err
 }
 
 func (s *Store) Write(ctx context.Context, docs []index.Document) error {
 	var ps []byte
+	var incoming []change
 	if e := s.metrics.phase("write_analysis", func() error {
 		if e := index.ValidateBatch(s.cfg, docs); e != nil {
 			return e
 		}
-		for _, doc := range docs {
+		incoming = make([]change, len(docs))
+		for i, doc := range docs {
 			if e := ctx.Err(); e != nil {
 				return e
 			}
-			if _, _, e := index.Index(s.cfg.Fields, doc); e != nil {
+			c, e := s.analyze(doc)
+			if e != nil {
 				return e
 			}
+			incoming[i] = c
 			p := partition(doc.ID, s.cfg.Partitions)
 			if !slices.Contains(ps, p) {
 				ps = append(ps, p)
@@ -52,7 +65,7 @@ func (s *Store) Write(ctx context.Context, docs []index.Document) error {
 		return e
 	}
 	for range 3 {
-		e := s.view(ctx).write(ps, docs)
+		e := s.view(ctx).write(ps, incoming)
 		// A lost private staging response cannot be a lost publication.
 		if errors.Is(e, sdk.ErrUnknownCommit) && !errors.Is(e, index.ErrUnknown) {
 			return sdk.ErrUnavailable
@@ -65,14 +78,42 @@ func (s *Store) Write(ctx context.Context, docs []index.Document) error {
 	return index.ErrAborted
 }
 
-func (v *view) write(ps []byte, docs []index.Document) error {
+func (v *view) write(ps []byte, incoming []change) error {
 	defer v.release()
-	hs, e := v.s.heads(v.ctx, ps)
+	// Read allocator revisions alongside the authoritative heads. At most
+	// 16 partitions × 2 control keys, each still guarded at its own Apply.
+	keys := make([][]byte, 2*len(ps))
+	for i, p := range ps {
+		keys[i], keys[i+len(ps)] = []byte{p, headTag}, []byte{p, allocatorTag}
+	}
+	rs, e := v.s.batch(v.ctx, keys)
 	if e != nil {
 		return e
 	}
+	hs, e := v.s.parseHeads(ps, rs[:len(ps)])
+	if e != nil {
+		return e
+	}
+	if len(hs) > 1 {
+		// The newest document root is needed for every touched partition.
+		// Older runs stay on demand for IDs absent in the latest run.
+		var roots []location
+		for _, h := range hs {
+			if len(h.runs) == 0 {
+				continue
+			}
+			r := h.runs[len(h.runs)-1]
+			if r.docs.kind != 0 {
+				roots = append(roots, location{h.p, r.run, r.docs})
+			}
+		}
+		if e := v.fetch(roots); e != nil {
+			return e
+		}
+	}
 	changes := make(map[byte][]change)
-	for _, doc := range docs {
+	for _, c := range incoming {
+		doc := c.doc
 		p := partition(doc.ID, v.s.cfg.Partitions)
 		i, _ := slices.BinarySearch(ps, p)
 		old, e := v.get(hs[i], doc.ID)
@@ -88,7 +129,8 @@ func (v *view) write(ps []byte, docs []index.Document) error {
 				return index.ErrExists
 			}
 		default:
-			changes[p] = append(changes[p], change{old, doc})
+			c.old = old
+			changes[p] = append(changes[p], c)
 		}
 	}
 	if len(changes) == 0 {
@@ -102,12 +144,20 @@ func (v *view) write(ps []byte, docs []index.Document) error {
 		}
 	}
 	var a sdk.ApplyRequest
-	for _, h := range hs {
+	for i, h := range hs {
 		a.Checks = append(a.Checks, sdk.CheckRevision(h.key(), h.rev))
 		if len(changes[h.p]) == 0 {
 			continue
 		}
-		b, e := v.s.reserve(v.ctx, h.p)
+		b, e := v.s.reserveFrom(v.ctx, h, rs[len(ps)+i])
+		if errors.Is(e, index.ErrAborted) {
+			// A competing reservation changes no visible data. Refresh
+			// just this allocator once on confirmed conflict, otherwise
+			// two writers can consume all retries before publication.
+			// Every original head check still guards the final Apply.
+			v.s.stats.conflicts.Add(1)
+			b, e = v.s.reserve(v.ctx, h)
+		}
 		if e != nil {
 			return e
 		}
@@ -153,10 +203,6 @@ func (b *builder) buildWrite(h *head, changes []change) error {
 		if e != nil {
 			return corrupt
 		}
-		after, newLen, e := index.Index(b.s.cfg.Fields, doc)
-		if e != nil {
-			return e
-		}
 		if c.old.Version == 0 {
 			if h.retained == math.MaxUint32 {
 				return index.ErrLimit
@@ -171,14 +217,14 @@ func (b *builder) buildWrite(h *head, changes []change) error {
 		}
 		if !doc.Deleted {
 			h.live++
-			h.length += uint64(newLen)
+			h.length += uint64(c.length)
 		}
-		for t, p := range after {
+		for t, p := range c.after {
 			_, present := before[t]
 			rows = append(rows, row{t, doc.ID, Delta(present, true), encodePosting(p)})
 		}
 		for t := range before {
-			if _, kept := after[t]; !kept {
+			if _, kept := c.after[t]; !kept {
 				rows = append(rows, row{t, doc.ID, Delta(true, false), []byte{0}})
 			}
 		}

@@ -22,7 +22,7 @@ histogram_quantile(0.95,
 )
 ```
 
-For a slow Search, compare `searchlight_analysis_duration_seconds` for `operation="search"` with the two search phases. For a slow Write, inspect `write_analysis`, `write_build` and `publish`. Use the same time window throughout.
+For a slow Search, compare `searchlight_analysis_duration_seconds` for `operation="search"` with the search phases. For a slow Write, inspect `write_analysis`, `write_build` and `publish`. Use the same time window throughout.
 
 ```promql
 histogram_quantile(0.95,
@@ -31,6 +31,8 @@ histogram_quantile(0.95,
   )
 )
 ```
+
+Each open index retains an independent cache of verified immutable blocks between requests. `searchlight_cache_bytes` estimates retained bytes including metadata, capped at 8 MiB and 4,096 entries. It excludes working memory. Hits and misses count prefetch and demand lookups. A cold prefetch followed by a demand hit increments both. These counters changed in v0.1.0. Use `searchlight_blocks_read_total` and `searchlight_block_bytes_read_total` for comparisons across versions. Neither counter measures physical disk reads.
 
 Compare those graphs with Hitch SDK time. Split by component to separate background maintenance from serving traffic.
 
@@ -44,8 +46,11 @@ histogram_quantile(0.95,
 
 | Observation | Scope and follow-up |
 | --- | --- |
+| `search_heads` | Per Search attempt, including time waiting for a fresh read of the current heads. Compare this phase with ranking when the cache is warm |
+| `search_head_batch` | One actual read of all heads. Divide the `search_heads` count by this count to estimate searches per read. Account for canceled calls and retries |
 | `search_lexicon` | Term lookup and global statistics per attempt. Compare `block_bytes_read_total` and `cache_misses_total` rates |
 | `search_rank` | Traversal, scoring and page selection. Check the rate of `search_candidates_total` before positional and cursor filtering. Retries can revisit a candidate |
+| `search_project` | Read original text for the returned hits at the ranking read point. Only nonempty pages with requested fields enter this phase |
 | `write_analysis`, `write_build`, `publish` | Batch validation and initial indexing, then building and sealing each changed partition, then publication. Inspect `write_conflicts_total` and `unknown_writes_total` |
 | `batch_get`, `batch_get_keys`, `apply`, `scan` | One SDK call including internal retries. Readiness also performs control reads. Check Hitch and Tarp separately for replication or disk delays |
 | `merge`, `sweep` | One merge or one partition cleanup with retries. Compare `searchlight_maintenance_duration_seconds` per index pass, `merge_backlog`, `runs` and worker liveness. The backlog counts partitions with at least eight visible runs at the last head read |

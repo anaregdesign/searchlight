@@ -153,6 +153,12 @@ func TestReclaimedReadRestartsAndCorruptionFailsClosed(t *testing.T) {
 	if p := hitsFor(t, s, q); len(p.Hits) != 8 {
 		t.Fatal(p)
 	}
+	// Force backend reads for the fault injections, bypassing verified
+	// pages retained by the successful read and concurrent merge.
+	s, err := open(t.Context(), m, s.Config(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m.onBlocks = func(_ [][]byte) error { return sdk.ErrUnavailable }
 	if p, e := s.Search(t.Context(), q); !errors.Is(e, sdk.ErrUnavailable) || p.Hits != nil {
 		t.Fatal(p, e)
@@ -199,7 +205,7 @@ func TestRevokeBoundsLateWritesAndInterruptedCleanup(t *testing.T) {
 	s := newTestStore(t, 1)
 	m := s.kv.(*memorySpace)
 	m.emptyFirst = true
-	b, e := s.reserve(t.Context(), 1)
+	b, e := s.reserve(t.Context(), head{p: 1})
 	if e != nil {
 		t.Fatal(e)
 	}

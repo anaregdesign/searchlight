@@ -50,7 +50,7 @@ func TestIntegration(t *testing.T) {
 	const name = "articles"
 	meta, e := writer.DescribeIndex(ctx, name)
 	check(e)
-	if len(meta.Epoch) != 16 || !slices.Equal(meta.Fields, []string{"body", "title"}) || meta.Analyzer != "mixed-1" || meta.GetLimits().GetDocumentUnits() != 8192 {
+	if len(meta.Epoch) != 16 || !slices.Equal(meta.Fields, []string{"body", "title"}) || meta.Analyzer != "mixed-1" || meta.GetLimits().GetDocumentUnits() != 8192 || meta.GetLimits().GetProjectedPageSize() != 64 {
 		t.Fatal(meta)
 	}
 	epoch := meta.Epoch
@@ -89,6 +89,23 @@ func TestIntegration(t *testing.T) {
 		if ids := search("東京駅 go", Phrase); !slices.Equal(ids, []string{"station"}) {
 			t.Fatal(ids)
 		}
+		req := &SearchRequest{Index: name, Epoch: epoch, Text: "京", ReturnFields: []string{"title", "body"}}
+		projected, err := reader.Search(ctx, req)
+		check(err)
+		if len(projected.Hits) != 3 {
+			t.Fatalf("projected %d hits", len(projected.Hits))
+		}
+		for _, hit := range projected.Hits {
+			want := get(hit.Id)
+			if want.Version != hit.Version {
+				t.Fatal("projection version mismatch")
+			}
+			fields := slices.Clone(want.GetPut().Fields)
+			slices.Reverse(fields)
+			if !slices.EqualFunc(fields, hit.Fields, func(a, b *Field) bool { return proto.Equal(a, b) }) {
+				t.Fatalf("projection for %s: got %v, want %v", hit.Id, hit.Fields, fields)
+			}
+		}
 		if len(search("京", All)) != 3 {
 			t.Fatal("one-character search failed")
 		}
@@ -126,6 +143,39 @@ func TestIntegration(t *testing.T) {
 	if len(page.Hits) != 1 || page.Hits[0].Id != "a" || page.Hits[0].ScoreNanos != 566579717 || len(page.NextCursor) == 0 {
 		t.Fatal(page)
 	}
+	if len(page.Hits[0].Fields) != 0 {
+		t.Fatal("unrequested fields")
+	}
+	project := proto.CloneOf(req)
+	project.ReturnFields = []string{"body"}
+	withBody, err := writer.Search(ctx, project)
+	check(err)
+	if len(withBody.Hits) != 1 || len(withBody.Hits[0].Fields) != 1 || !proto.Equal(withBody.Hits[0].Fields[0], field("猫 go go")) || len(withBody.NextCursor) == 0 {
+		t.Fatal("invalid projection", withBody)
+	}
+	project.Cursor = withBody.NextCursor
+	project.ReturnFields = []string{"title"}
+	_, err = writer.Search(ctx, project)
+	want(err, connect.CodeInvalidArgument)
+	project.ReturnFields = []string{"body"}
+	lastProjected, err := writer.Search(ctx, project)
+	check(err)
+	if len(lastProjected.Hits) != 1 || len(lastProjected.Hits[0].Fields) != 1 || !proto.Equal(lastProjected.Hits[0].Fields[0], field("go 赤")) {
+		t.Fatal("invalid projection on second page", lastProjected)
+	}
+	project.Cursor = nil
+	for _, names := range [][]string{{"body", "body"}, {"unknown"}} {
+		project.ReturnFields = names
+		_, err = reader.Search(ctx, project)
+		want(err, connect.CodeInvalidArgument)
+	}
+	project.ReturnFields = make([]string, 17)
+	_, err = reader.Search(ctx, project)
+	want(err, connect.CodeResourceExhausted)
+	project.ReturnFields = []string{"body"}
+	project.PageSize = proto.Uint32(65)
+	_, err = reader.Search(ctx, project)
+	want(err, connect.CodeInvalidArgument)
 	check(write(initial...))
 	req.Cursor = page.NextCursor
 	_, e = reader.Search(ctx, req)

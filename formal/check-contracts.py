@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GLOSSARY = "docs/glossary.md"
 SCOPE = {"README.md", GLOSSARY, "docs/specification.md", "docs/operations.md",
          "docs/storage.md", "docs/verification.md", "docs/runbook.md",
-         "docs/metrics.md", "CHANGELOG.md", "deploy/README.md",
+         "docs/benchmarks.md", "docs/metrics.md", "CHANGELOG.md", "deploy/README.md",
          "deploy/helm/searchlight-hitch/README.md"}
 EXPECTED = [f"SL-{n:02}" for n in range(1, 23)]
 WORD = re.compile(r"[^\W\d_]+(?:[-_][\w]+)*", re.UNICODE)

@@ -42,8 +42,8 @@ The use column identifies the defining requirements. These terms apply across th
 | G27 | match | Document satisfying the complete query predicate. | SL-08 |
 | G28 | BM25 | Length-normalized ranking function defined in SL-09. | SL-09 |
 | G29 | score | Sum of integer contributions in billionths, returned as `score_nanos`. | SL-09 |
-| G30 | hit | A match returned with its document ID, version and score. | SL-10 |
-| G31 | cursor | Opaque continuation bound to one query and one logical read point. | SL-10 |
+| G30 | hit | A match returned with its document ID, version, score and any requested fields. | SL-10 |
+| G31 | cursor | Opaque continuation bound to one query, ordered projection and logical read point. | SL-10 |
 
 ## Storage and lifecycle
 
@@ -128,7 +128,7 @@ The use column identifies the defining requirements. These terms apply across th
 | G98 | ordinal | Zero-based unsigned 32-bit block number within a run and kind. | SL-12 |
 | G99 | occurrence | One appearance of a term located by a field number and position. | SL-07 |
 | G100 | latest | Most recent accepted version for a document ID at the selected read point. Newest run entries follow publication order. | SL-04, SL-14 |
-| G101 | original text | Unnormalized field bytes kept for exact comparison, Get and reconstructing prior terms. | SL-03, SL-13 |
+| G101 | original text | Unnormalized field bytes kept for exact comparison, Get, projection and reconstructing prior terms. | SL-03, SL-13 |
 | G102 | maintenance worker | Process handling merge and reclamation with its own bounded capacity. | SL-17 |
 | G103 | digest | Content identifier checked when reading a block or pinning a container image. The context determines the input bytes. | SL-13, SL-22 |
 | G104 | atomic | All logical changes become visible together at a single point or none become visible. | SL-04, SL-15 |
@@ -140,6 +140,17 @@ The use column identifies the defining requirements. These terms apply across th
 | G110 | candidate | Document ID with a live query posting presented for scoring before positional and cursor checks. | SL-09, SL-20 |
 | G111 | boundary | Cut between scalar values determined by the grapheme or word rules of SL-06, including the ends of a span. | SL-06 |
 | G112 | phase | Measured step within one attempt. Elapsed time includes any nested calls. | SL-20 |
+| G113 | projection | Ordered selection of original fields returned with a hit at the same read point. | SL-03, SL-10, SL-16 |
+| G114 | cache | Bounded per-index reuse of verified immutable blocks, scoped to an open instance. | SL-16, SL-20 |
+| G115 | prefetch | Grouped read of blocks expected to be needed during traversal. | SL-16 |
+| G116 | benchmark | Repeatable workload with specified inputs, measured operations and correctness checks. | SL-21 |
+| G117 | nDCG@10 | Discounted gain of the first ten ranks divided by the best gain for the labeled query. Undefined without relevant documents. | SL-21 |
+| G118 | precision@10 | Fraction of the ten result slots occupied by relevant documents. Unfilled slots count as zero. | SL-21 |
+| G119 | read group | Calls registered before the same cut that can share one fresh read of all partition heads. | SL-16 |
+| G120 | scenario | Named use case with a defined corpus, ordered stages and independent result checks. | SL-21 |
+| G121 | workload | Operations generated for a scenario using a fixed version and explicit parameters. | SL-21 |
+| G122 | active throughput | Successful operations or documents per second excluding deliberate pauses. | SL-21 |
+| G123 | wall throughput | Successful operations or documents per second including deliberate pauses within a stage. | SL-21 |
 
 ### Exact spellings and scopes
 

@@ -69,3 +69,25 @@ func ValidateBatch(c Config, docs []Document) error {
 	}
 	return nil
 }
+
+// ProjectedPageSize bounds the largest possible encoded response. Each hit
+// contains at most 48 KiB of field text and less than 2 KiB of other data.
+const ProjectedPageSize = 64
+
+func ValidateProjection(schema, fields []string, limit int) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	if len(fields) > 16 {
+		return ErrLimit
+	}
+	if limit > ProjectedPageSize {
+		return ErrInvalid
+	}
+	for i, name := range fields {
+		if !slices.Contains(schema, name) || slices.Contains(fields[:i], name) {
+			return ErrInvalid
+		}
+	}
+	return nil
+}

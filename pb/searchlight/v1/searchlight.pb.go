@@ -186,20 +186,21 @@ func (x *DescribeIndexResponse) GetLimits() *Limits {
 }
 
 type Limits struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Changes       uint32                 `protobuf:"varint,1,opt,name=changes,proto3" json:"changes,omitempty"`
-	DocumentBytes uint32                 `protobuf:"varint,2,opt,name=document_bytes,json=documentBytes,proto3" json:"document_bytes,omitempty"`
-	DocumentUnits uint32                 `protobuf:"varint,3,opt,name=document_units,json=documentUnits,proto3" json:"document_units,omitempty"`
-	QueryBytes    uint32                 `protobuf:"varint,4,opt,name=query_bytes,json=queryBytes,proto3" json:"query_bytes,omitempty"`
-	QueryUnits    uint32                 `protobuf:"varint,5,opt,name=query_units,json=queryUnits,proto3" json:"query_units,omitempty"`
-	TermBytes     uint32                 `protobuf:"varint,6,opt,name=term_bytes,json=termBytes,proto3" json:"term_bytes,omitempty"`
-	PageSize      uint32                 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	CursorBytes   uint32                 `protobuf:"varint,8,opt,name=cursor_bytes,json=cursorBytes,proto3" json:"cursor_bytes,omitempty"`
-	MessageBytes  uint32                 `protobuf:"varint,9,opt,name=message_bytes,json=messageBytes,proto3" json:"message_bytes,omitempty"`
-	IdBytes       uint32                 `protobuf:"varint,10,opt,name=id_bytes,json=idBytes,proto3" json:"id_bytes,omitempty"`
-	Fields        uint32                 `protobuf:"varint,11,opt,name=fields,proto3" json:"fields,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Changes           uint32                 `protobuf:"varint,1,opt,name=changes,proto3" json:"changes,omitempty"`
+	DocumentBytes     uint32                 `protobuf:"varint,2,opt,name=document_bytes,json=documentBytes,proto3" json:"document_bytes,omitempty"`
+	DocumentUnits     uint32                 `protobuf:"varint,3,opt,name=document_units,json=documentUnits,proto3" json:"document_units,omitempty"`
+	QueryBytes        uint32                 `protobuf:"varint,4,opt,name=query_bytes,json=queryBytes,proto3" json:"query_bytes,omitempty"`
+	QueryUnits        uint32                 `protobuf:"varint,5,opt,name=query_units,json=queryUnits,proto3" json:"query_units,omitempty"`
+	TermBytes         uint32                 `protobuf:"varint,6,opt,name=term_bytes,json=termBytes,proto3" json:"term_bytes,omitempty"`
+	PageSize          uint32                 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	CursorBytes       uint32                 `protobuf:"varint,8,opt,name=cursor_bytes,json=cursorBytes,proto3" json:"cursor_bytes,omitempty"`
+	MessageBytes      uint32                 `protobuf:"varint,9,opt,name=message_bytes,json=messageBytes,proto3" json:"message_bytes,omitempty"`
+	IdBytes           uint32                 `protobuf:"varint,10,opt,name=id_bytes,json=idBytes,proto3" json:"id_bytes,omitempty"`
+	Fields            uint32                 `protobuf:"varint,11,opt,name=fields,proto3" json:"fields,omitempty"`
+	ProjectedPageSize uint32                 `protobuf:"varint,12,opt,name=projected_page_size,json=projectedPageSize,proto3" json:"projected_page_size,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Limits) Reset() {
@@ -305,6 +306,13 @@ func (x *Limits) GetIdBytes() uint32 {
 func (x *Limits) GetFields() uint32 {
 	if x != nil {
 		return x.Fields
+	}
+	return 0
+}
+
+func (x *Limits) GetProjectedPageSize() uint32 {
+	if x != nil {
+		return x.ProjectedPageSize
 	}
 	return 0
 }
@@ -936,13 +944,15 @@ func (x *AnalyzeResponse) GetAtoms() []*Atom {
 }
 
 type SearchRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Index         string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
-	Epoch         []byte                 `protobuf:"bytes,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Text          string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
-	Mode          Mode                   `protobuf:"varint,4,opt,name=mode,proto3,enum=searchlight.v1.Mode" json:"mode,omitempty"`
-	PageSize      *uint32                `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3,oneof" json:"page_size,omitempty"`
-	Cursor        []byte                 `protobuf:"bytes,6,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Index    string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
+	Epoch    []byte                 `protobuf:"bytes,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	Text     string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	Mode     Mode                   `protobuf:"varint,4,opt,name=mode,proto3,enum=searchlight.v1.Mode" json:"mode,omitempty"`
+	PageSize *uint32                `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3,oneof" json:"page_size,omitempty"`
+	Cursor   []byte                 `protobuf:"bytes,6,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// Distinct registered names in response order. Omit for metadata only.
+	ReturnFields  []string `protobuf:"bytes,7,rep,name=return_fields,json=returnFields,proto3" json:"return_fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1019,11 +1029,20 @@ func (x *SearchRequest) GetCursor() []byte {
 	return nil
 }
 
+func (x *SearchRequest) GetReturnFields() []string {
+	if x != nil {
+		return x.ReturnFields
+	}
+	return nil
+}
+
 type Hit struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Version       uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
-	ScoreNanos    uint64                 `protobuf:"varint,3,opt,name=score_nanos,json=scoreNanos,proto3" json:"score_nanos,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Version    uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	ScoreNanos uint64                 `protobuf:"varint,3,opt,name=score_nanos,json=scoreNanos,proto3" json:"score_nanos,omitempty"`
+	// Original text at this hit's version. Absent fields are omitted.
+	Fields        []*Field `protobuf:"bytes,4,rep,name=fields,proto3" json:"fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1077,6 +1096,13 @@ func (x *Hit) GetScoreNanos() uint64 {
 		return x.ScoreNanos
 	}
 	return 0
+}
+
+func (x *Hit) GetFields() []*Field {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
 }
 
 type SearchResponse struct {
@@ -1142,7 +1168,7 @@ const file_searchlight_v1_searchlight_proto_rawDesc = "" +
 	"\x05epoch\x18\x01 \x01(\fR\x05epoch\x12\x16\n" +
 	"\x06fields\x18\x02 \x03(\tR\x06fields\x12\x1a\n" +
 	"\banalyzer\x18\x03 \x01(\tR\banalyzer\x12.\n" +
-	"\x06limits\x18\x04 \x01(\v2\x16.searchlight.v1.LimitsR\x06limits\"\xe9\x02\n" +
+	"\x06limits\x18\x04 \x01(\v2\x16.searchlight.v1.LimitsR\x06limits\"\x99\x03\n" +
 	"\x06Limits\x12\x18\n" +
 	"\achanges\x18\x01 \x01(\rR\achanges\x12%\n" +
 	"\x0edocument_bytes\x18\x02 \x01(\rR\rdocumentBytes\x12%\n" +
@@ -1158,7 +1184,8 @@ const file_searchlight_v1_searchlight_proto_rawDesc = "" +
 	"\rmessage_bytes\x18\t \x01(\rR\fmessageBytes\x12\x19\n" +
 	"\bid_bytes\x18\n" +
 	" \x01(\rR\aidBytes\x12\x16\n" +
-	"\x06fields\x18\v \x01(\rR\x06fields\"/\n" +
+	"\x06fields\x18\v \x01(\rR\x06fields\x12.\n" +
+	"\x13projected_page_size\x18\f \x01(\rR\x11projectedPageSize\"/\n" +
 	"\x05Field\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\"4\n" +
@@ -1192,21 +1219,23 @@ const file_searchlight_v1_searchlight_proto_rawDesc = "" +
 	"\x05width\x18\x01 \x01(\rR\x05width\x12\x14\n" +
 	"\x05terms\x18\x02 \x03(\tR\x05terms\"=\n" +
 	"\x0fAnalyzeResponse\x12*\n" +
-	"\x05atoms\x18\x01 \x03(\v2\x14.searchlight.v1.AtomR\x05atoms\"\xc1\x01\n" +
+	"\x05atoms\x18\x01 \x03(\v2\x14.searchlight.v1.AtomR\x05atoms\"\xe6\x01\n" +
 	"\rSearchRequest\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\tR\x05index\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\fR\x05epoch\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12(\n" +
 	"\x04mode\x18\x04 \x01(\x0e2\x14.searchlight.v1.ModeR\x04mode\x12 \n" +
 	"\tpage_size\x18\x05 \x01(\rH\x00R\bpageSize\x88\x01\x01\x12\x16\n" +
-	"\x06cursor\x18\x06 \x01(\fR\x06cursorB\f\n" +
+	"\x06cursor\x18\x06 \x01(\fR\x06cursor\x12#\n" +
+	"\rreturn_fields\x18\a \x03(\tR\freturnFieldsB\f\n" +
 	"\n" +
-	"_page_size\"P\n" +
+	"_page_size\"\x7f\n" +
 	"\x03Hit\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x1f\n" +
 	"\vscore_nanos\x18\x03 \x01(\x04R\n" +
-	"scoreNanos\"Z\n" +
+	"scoreNanos\x12-\n" +
+	"\x06fields\x18\x04 \x03(\v2\x15.searchlight.v1.FieldR\x06fields\"Z\n" +
 	"\x0eSearchResponse\x12'\n" +
 	"\x04hits\x18\x01 \x03(\v2\x13.searchlight.v1.HitR\x04hits\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\fR\n" +
@@ -1268,22 +1297,23 @@ var file_searchlight_v1_searchlight_proto_depIdxs = []int32{
 	7,  // 5: searchlight.v1.GetResponse.document:type_name -> searchlight.v1.Change
 	14, // 6: searchlight.v1.AnalyzeResponse.atoms:type_name -> searchlight.v1.Atom
 	0,  // 7: searchlight.v1.SearchRequest.mode:type_name -> searchlight.v1.Mode
-	17, // 8: searchlight.v1.SearchResponse.hits:type_name -> searchlight.v1.Hit
-	1,  // 9: searchlight.v1.SearchlightService.DescribeIndex:input_type -> searchlight.v1.DescribeIndexRequest
-	8,  // 10: searchlight.v1.SearchlightService.Write:input_type -> searchlight.v1.WriteRequest
-	11, // 11: searchlight.v1.SearchlightService.Get:input_type -> searchlight.v1.GetRequest
-	13, // 12: searchlight.v1.SearchlightService.Analyze:input_type -> searchlight.v1.AnalyzeRequest
-	16, // 13: searchlight.v1.SearchlightService.Search:input_type -> searchlight.v1.SearchRequest
-	2,  // 14: searchlight.v1.SearchlightService.DescribeIndex:output_type -> searchlight.v1.DescribeIndexResponse
-	9,  // 15: searchlight.v1.SearchlightService.Write:output_type -> searchlight.v1.WriteResponse
-	12, // 16: searchlight.v1.SearchlightService.Get:output_type -> searchlight.v1.GetResponse
-	15, // 17: searchlight.v1.SearchlightService.Analyze:output_type -> searchlight.v1.AnalyzeResponse
-	18, // 18: searchlight.v1.SearchlightService.Search:output_type -> searchlight.v1.SearchResponse
-	14, // [14:19] is the sub-list for method output_type
-	9,  // [9:14] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	4,  // 8: searchlight.v1.Hit.fields:type_name -> searchlight.v1.Field
+	17, // 9: searchlight.v1.SearchResponse.hits:type_name -> searchlight.v1.Hit
+	1,  // 10: searchlight.v1.SearchlightService.DescribeIndex:input_type -> searchlight.v1.DescribeIndexRequest
+	8,  // 11: searchlight.v1.SearchlightService.Write:input_type -> searchlight.v1.WriteRequest
+	11, // 12: searchlight.v1.SearchlightService.Get:input_type -> searchlight.v1.GetRequest
+	13, // 13: searchlight.v1.SearchlightService.Analyze:input_type -> searchlight.v1.AnalyzeRequest
+	16, // 14: searchlight.v1.SearchlightService.Search:input_type -> searchlight.v1.SearchRequest
+	2,  // 15: searchlight.v1.SearchlightService.DescribeIndex:output_type -> searchlight.v1.DescribeIndexResponse
+	9,  // 16: searchlight.v1.SearchlightService.Write:output_type -> searchlight.v1.WriteResponse
+	12, // 17: searchlight.v1.SearchlightService.Get:output_type -> searchlight.v1.GetResponse
+	15, // 18: searchlight.v1.SearchlightService.Analyze:output_type -> searchlight.v1.AnalyzeResponse
+	18, // 19: searchlight.v1.SearchlightService.Search:output_type -> searchlight.v1.SearchResponse
+	15, // [15:20] is the sub-list for method output_type
+	10, // [10:15] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_searchlight_v1_searchlight_proto_init() }

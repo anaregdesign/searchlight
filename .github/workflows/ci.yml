@@ -120,6 +120,19 @@ jobs:
       - name: Run the public SDK against the server image and Hitch
         run: scripts/check-hitch.sh "${{ matrix.mode }}"
 
+      - name: Check the comparator and all four scenarios
+        if: matrix.mode == 'direct'
+        env:
+          SEARCHLIGHT_BENCH_DOCUMENTS: 128
+          SEARCHLIGHT_BENCH_SAMPLES: 4
+        run: |
+          python3 -B -m unittest discover -s benchmarks
+          for scenario in transit catalog manuals support; do
+            export SEARCHLIGHT_BENCH_SCENARIO="$scenario" SEARCHLIGHT_BENCH_OUTPUT="$RUNNER_TEMP/smoke-$scenario"
+            scripts/check-hitch.sh direct --benchmark
+            PYTHONPATH=benchmarks python3 -B -c 'import os, pathlib, compare; compare.load(pathlib.Path(os.environ["SEARCHLIGHT_BENCH_OUTPUT"]), True)'
+          done
+
   helm:
     name: Verify packaged chart and upgrade on kind
     runs-on: ubuntu-24.04

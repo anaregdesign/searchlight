@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
+
 	"github.com/anaregdesign/searchlight/server/internal/index"
 )
 
@@ -16,22 +17,27 @@ type cursorScope struct {
 	epoch                  []byte
 	mode                   index.Mode
 	limit                  int
+	fields                 []string
 }
 
 func (k cursorSigner) mac(scope cursorScope, payload []byte) []byte {
 	m := hmac.New(sha256.New, k[:])
-	m.Write([]byte("searchlight/cursor/1"))
+	m.Write([]byte("searchlight/cursor/2"))
 	for _, v := range []string{scope.principal, scope.index, scope.text} {
 		m.Write(binary.BigEndian.AppendUint32(nil, uint32(len(v))))
 		m.Write([]byte(v))
 	}
-	m.Write([]byte{byte(scope.mode), byte(scope.limit)})
+	m.Write([]byte{byte(scope.mode), byte(scope.limit), byte(len(scope.fields))})
+	for _, field := range scope.fields {
+		m.Write(binary.BigEndian.AppendUint32(nil, uint32(len(field))))
+		m.Write([]byte(field))
+	}
 	m.Write(payload)
 	return m.Sum(nil)
 }
 
 func (k cursorSigner) sign(scope cursorScope, generations []uint64, last index.Hit) []byte {
-	p := append([]byte{1, byte(len(generations))}, scope.epoch...)
+	p := append([]byte{2, byte(len(generations))}, scope.epoch...)
 	for _, g := range generations {
 		p = binary.BigEndian.AppendUint64(p, g)
 	}
@@ -48,7 +54,7 @@ func (k cursorSigner) read(scope cursorScope, token []byte, q *index.Query) erro
 		return index.ErrInvalid
 	}
 	p, tag := token[:len(token)-sha256.Size], token[len(token)-sha256.Size:]
-	if !hmac.Equal(tag, k.mac(scope, p)) || p[0] != 1 {
+	if !hmac.Equal(tag, k.mac(scope, p)) || p[0] != 2 {
 		return index.ErrInvalid
 	}
 	if !bytes.Equal(scope.epoch, p[2:18]) {

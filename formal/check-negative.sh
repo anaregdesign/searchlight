@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp lean-toolchain lakefile.toml lake-manifest.json Verify.lean "$work/"
-for mutation in frequency membership staging publication conjunct pictograph regional mark punctuation assumption declaration; do
+for mutation in frequency membership staging publication conjunct pictograph regional mark punctuation unrequested empty version late stale assumption declaration; do
   python3 - "$mutation" > "$work/Searchlight.lean" <<'PY'
 import sys
 from pathlib import Path
@@ -20,6 +20,12 @@ edits = {
     "regional": ("!oddRI xs", "oddRI xs"),
     "mark": ("!significant x ||", "false ||"),
     "punctuation": ("ps.head? == some x", "ps.head? != some x"),
+    "unrequested": ("| none => selected rest fields", "| none => fields"),
+    "empty": ("(name, text) :: selected rest fields",
+              'if text = "" then selected rest fields else (name, text) :: selected rest fields'),
+    "version": ("d.version = hitVersion", "d.version ≥ hitVersion"),
+    "late": ("if c.registered < cut then", "if c.registered < cut + 10 then"),
+    "stale": ("(fresh : cut < start)", "(fresh : start < cut)"),
     "assumption": ("end Searchlight\n", "axiom unsupported : False\nend Searchlight\n"),
     "declaration": ("theorem membership", "set_option linter.defProp false in\ndef membership"),
 }

@@ -4,21 +4,24 @@ cd -- "$(dirname -- "$0")/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/searchlight-modules.XXXXXXXX")
 trap 'chmod -R u+w "$work" && rm -rf -- "$work"' EXIT
 
-# Before the first pb tag, CI checks the exact module archive against both
-# consumers' committed sums. Keep unpublished content out of the shared cache.
-if [[ ${GITHUB_ACTIONS:-} == true ]] && ! git show-ref --verify --quiet refs/tags/pb/v0.0.0; then
+# A new bindings version must be testable before its tag exists. Construct
+# the exact module from this checkout and verify both consumers' go.sum
+# entries in an isolated cache. Tagged builds use normal Go resolution.
+module=github.com/anaregdesign/searchlight/pb
+version=$(awk -v name="$module" '$1 == name {print $2}' sdk/go.mod)
+[[ "$version" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+if ! git show-ref --verify --quiet "refs/tags/pb/$version"; then
     [[ $(git rev-parse --is-shallow-repository) == false ]] || {
-        echo 'Fetch all tags before checking the initial pb release.' >&2
+        echo 'Fetch all tags before checking a new pb version.' >&2
         exit 1
     }
-    module=github.com/anaregdesign/searchlight/pb
     proxy="$work/proxy/$module/@v"
     mkdir -p "$proxy"
-    cp -R pb "$work/proxy/$module@v0.0.0"
-    cp pb/go.mod "$proxy/v0.0.0.mod"
-    printf 'v0.0.0\n' > "$proxy/list"
-    printf '{"Version":"v0.0.0","Time":"%s"}\n' "$(git log -1 --format=%cI)" > "$proxy/v0.0.0.info"
-    (cd "$work/proxy" && zip -qDr "$proxy/v0.0.0.zip" "$module@v0.0.0")
+    cp -R pb "$work/proxy/$module@$version"
+    cp pb/go.mod "$proxy/$version.mod"
+    printf '%s\n' "$version" > "$proxy/list"
+    printf '{"Version":"%s","Time":"%s"}\n' "$version" "$(git log -1 --format=%cI)" > "$proxy/$version.info"
+    (cd "$work/proxy" && zip -qDr "$proxy/$version.zip" "$module@$version")
     export GOMODCACHE="$work/modcache" GOFLAGS="${GOFLAGS:-} -modcacherw"
     export GONOSUMDB="$module" GOPROXY="file://$work/proxy,https://proxy.golang.org,direct"
 fi

@@ -31,7 +31,7 @@ After preparing the Secrets and `site.yaml`, install a released chart from GHCR.
 
 ```sh
 helm install searchlight oci://ghcr.io/anaregdesign/charts/searchlight-hitch \
-  --namespace search --version 0.0.0 --values site.yaml --wait --wait-for-jobs --timeout 8m
+  --namespace search --version 0.1.0 --values site.yaml --wait --wait-for-jobs --timeout 8m
 ```
 
 Use `initialize=true` only for new data. The Job runs on installation and verifies each existing manifest on retry. A failed Job may have initialized some Keyspaces. Inspect those manifests before retrying. Set `initialize=false` when reconnecting to an existing deployment. For a local source checkout, override `server.image` with a verified digest. Published packages include the digest.
