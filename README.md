@@ -1,1 +1,96 @@
-# searchlight
+# Searchlight
+
+Searchlight is a multilingual full-text search service for server applications. It finds documents with an inverted index and ranks them with BM25. A search for `東京駅 Go` can require both the exact sequence `東京駅` and the word `go` in the same document.
+
+[Initial release v0.0.0](CHANGELOG.md) · [Server setup](docs/runbook.md) · [Helm](deploy/helm/searchlight-hitch/README.md) · [Go SDK](sdk/client.go)
+
+**During v0, even patch releases can change the API or storage format.** Use fresh dedicated Keyspaces with Hitch v0.19.0 for this release.
+
+```text
+                          Application
+                       /       |        \
+             Flashlight    Searchlight    Whistle
+             documents     full-text      messaging
+                       \       |        /
+                          Hitch SDK
+                              |
+                       Hitch Stores
+                     Tarp in each Store
+```
+
+Each service uses Hitch independently. **Only Searchlight and Hitch are needed for search.** The application decides what to index and who may see it. It can use [Flint](https://github.com/anaregdesign/flint) for sign-in, [Flashlight](https://github.com/anaregdesign/flashlight) as a source and [Whistle](https://github.com/anaregdesign/whistle) to deliver work. Searchlight never opens their data. [Hitch](https://github.com/anaregdesign/hitch) owns distributed storage and [Tarp](https://github.com/anaregdesign/tarp) owns local persistence.
+
+## Subprojects
+
+| Subproject | Initial tag | Contents |
+| --- | --- | --- |
+| [pb](pb) | `pb/v0.0.0` | Protobuf schema and generated Go bindings for ConnectRPC |
+| [sdk](sdk) | `sdk/v0.0.0` | Go client for applications. Depends on pb and transport libraries only |
+| [server](server) | `server/v0.0.0` | Search engine, Hitch adapter and the four commands in the Linux image |
+| [Helm chart](deploy/helm/searchlight-hitch) | `chart/v0.0.0` | Deployment for Kubernetes, packaged with the verified Server image digest |
+
+The [Go workspace](go.work) builds all three modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.0.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
+
+## Try a query
+
+With Go 1.26.11 or later, Docker Compose, OpenSSL 3, Bash, jq and curl, run `scripts/check-hitch.sh direct --serve` from this checkout. It starts a private test deployment. In another terminal, save the following as `main.go` in a new directory.
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+    "os"
+    "path/filepath"
+    "time"
+
+    "github.com/anaregdesign/searchlight/sdk"
+)
+
+func main() {
+    if len(os.Args) != 3 {
+        log.Fatal("pass the HTTPS URL and writer directory printed by the fixture")
+    }
+    pem := func(name string) string { return filepath.Join(os.Args[2], name+".pem") }
+    client, err := sdk.Open(os.Args[1], pem("ca"), pem("cert"), pem("key"))
+    if err != nil { log.Fatal(err) }
+    defer client.CloseIdleConnections()
+    ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+    defer cancel()
+    const name = "articles"
+    info, err := client.DescribeIndex(ctx, name)
+    if err != nil { log.Fatal(err) }
+    _, err = client.Write(ctx, &sdk.WriteRequest{
+        Index: name, Epoch: info.Epoch,
+        Changes: []*sdk.Change{
+            sdk.Put("station", 1, &sdk.Field{Name: "body", Text: "東京駅, Go"}),
+        },
+    })
+    if err != nil { log.Fatal(err) }
+    results, err := client.Search(ctx, &sdk.SearchRequest{
+        Index: name, Epoch: info.Epoch, Text: "東京駅 GO", Mode: sdk.Phrase,
+    })
+    if err != nil { log.Fatal(err) }
+    for _, hit := range results.Hits {
+        fmt.Println(hit.Id, hit.Version, hit.ScoreNanos)
+    }
+}
+```
+
+Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdk@v0.0.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216`. Open the printed Prometheus URL to inspect [latency, saturation and storage work](docs/metrics.md). Stop the fixture with Ctrl+C to remove the test data.
+
+A Write replaces all fields. Increment the version even when recreating a deleted ID. After a lost response, keep the same version and payload and reconcile with Get. On a changed generation, restart pagination from the first page. See [the SDK integration test](sdk/integration_test.go) for deletes, retries, authorization and cursor handling.
+
+## Development
+
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. Run `go test -race ./pb/... ./sdk/... ./server/...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
+
+| Start here | What it defines |
+| --- | --- |
+| [Service contract](docs/specification.md) | Ownership, writes, multilingual matching, ranking and a worked example |
+| [Storage design](docs/storage.md) | Ordered keys, physical cost, packed postings, atomic visibility and recovery |
+| [Operations and delivery](docs/operations.md) | Service boundaries, deployment, CI and release policy |
+| [Verification record](docs/verification.md) | Acceptance cases, Lean obligations and evidence still needed |
+| [Glossary](docs/glossary.md) | Shared terms and their defining requirements |

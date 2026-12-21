@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 2s
+  scrape_timeout: 1s
+scrape_configs:
+  - job_name: searchlight
+    scheme: https
+    metrics_path: /metrics
+    tls_config:
+      server_name: searchlight
+      ca_file: /etc/prometheus/searchlight/ca.pem
+      cert_file: /etc/prometheus/searchlight/cert.pem
+      key_file: /etc/prometheus/searchlight/key.pem
+    static_configs:
+      - targets: ["server:8080", "peer:8080"]
+        labels: {component: server}
+      - targets: ["maintenance:8080"]
+        labels: {component: maintenance}

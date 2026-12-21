@@ -1,0 +1,11 @@
+*
+!go.work
+!server/
+!server/**
+!sdk/
+!sdk/**
+!pb/
+!pb/**
+**/*_test.go
+**/*.pem
+**/*.key

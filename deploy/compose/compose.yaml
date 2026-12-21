@@ -1,0 +1,129 @@
+# Ephemeral loopback-only installation for scripts/check-hitch.sh.
+x-seeds: &seeds 1=https://store-1:8443,2=https://store-2:8443,3=https://store-3:8443
+x-store: &store
+  image: ghcr.io/anaregdesign/hitch-store@sha256:65f62c077d1eae477d3ce5328f49aadb23ea11a11ba3c578bfd65c86c9c212c6
+  networks: ["${STORE_NET:?}"]
+x-store-env: &store-env
+  HITCH_STORE_SEEDS: *seeds
+  HITCH_STORE_KEYSPACE_GRANTS: coordinator/searchlight=articles,coordinator/searchlight=secondary,coordinator/searchlight=rebuilt
+  HITCH_STORE_BOOTSTRAP: "true"
+  HITCH_CLUSTER_INCARNATION: "${INCARNATION:?}"
+  HITCH_STORE_DATA_DIR: /var/lib/hitch
+  HITCH_STORE_SPLITS: articles:02
+  HITCH_TLS_CA_FILE: /tls/ca.pem
+  HITCH_TLS_CERT_FILE: /tls/cert.pem
+  HITCH_TLS_KEY_FILE: /tls/key.pem
+x-client-env: &client-env
+  SEARCHLIGHT_HITCH_MODE: "${SEARCHLIGHT_HITCH_MODE:?}"
+  SEARCHLIGHT_HITCH_SEEDS:
+  SEARCHLIGHT_HITCH_ENDPOINT:
+  SEARCHLIGHT_HITCH_CA_FILE: /hitch/ca.pem
+  SEARCHLIGHT_HITCH_CERT_FILE: /hitch/cert.pem
+  SEARCHLIGHT_HITCH_KEY_FILE: /hitch/key.pem
+  SEARCHLIGHT_INDEXES: >-
+    [{"name":"articles","keyspace":"${ARTICLE_SPACE:?}","epoch":"${ARTICLE_EPOCH:?}",
+      "fields":["body","title"],"partitions":${ARTICLE_PARTITIONS:?},
+      "writers":["spiffe://searchlight-fixture/writer"],"readers":["spiffe://searchlight-fixture/reader"]},
+     {"name":"secondary","keyspace":"secondary","fields":["body","title"],"partitions":1,
+      "writers":["spiffe://searchlight-fixture/writer"],"readers":["spiffe://searchlight-fixture/reader"]}]
+x-client: &client
+  image: "${SEARCHLIGHT_TEST_IMAGE:?}"
+  networks: [edge]
+  read_only: true
+  environment: *client-env
+  volumes:
+    - &identity "${SEARCHLIGHT_TEST_DIR:?}/${HITCH_IDENTITY:?}:/hitch:ro"
+x-metrics-env: &metrics-env
+  SEARCHLIGHT_TLS_CERT_FILE: /tls/cert.pem
+  SEARCHLIGHT_TLS_KEY_FILE: /tls/key.pem
+  SEARCHLIGHT_TLS_CLIENT_CA_FILE: /tls/ca.pem
+  SEARCHLIGHT_TLS_METRICS_CLIENT_URIS: '["spiffe://searchlight-fixture/metrics"]'
+x-server: &server
+  <<: *client
+  ports: ["127.0.0.1::8080"]
+  volumes:
+    - *identity
+    - &server-tls "${SEARCHLIGHT_TEST_DIR:?}/server:/tls:ro"
+    - "${SEARCHLIGHT_TEST_DIR:?}/cursor-key:/cursor-key:ro"
+  environment:
+    <<: [*client-env, *metrics-env]
+    SEARCHLIGHT_LISTEN_ADDR: "0.0.0.0:8080"
+    SEARCHLIGHT_CURSOR_KEY_FILE: /cursor-key
+
+services:
+  store-1:
+    <<: *store
+    environment:
+      <<: *store-env
+      HITCH_STORE_ID: "1"
+    volumes:
+      - /var/lib/hitch
+      - "${SEARCHLIGHT_TEST_DIR:?}/store-1:/tls:ro"
+  store-2:
+    <<: *store
+    environment:
+      <<: *store-env
+      HITCH_STORE_ID: "2"
+    volumes:
+      - /var/lib/hitch
+      - "${SEARCHLIGHT_TEST_DIR:?}/store-2:/tls:ro"
+  store-3:
+    <<: *store
+    environment:
+      <<: *store-env
+      HITCH_STORE_ID: "3"
+    volumes:
+      - /var/lib/hitch
+      - "${SEARCHLIGHT_TEST_DIR:?}/store-3:/tls:ro"
+  gateway:
+    profiles: [gateway]
+    image: ghcr.io/anaregdesign/hitch-gateway@sha256:a407ead642794157806d2ec4d33571b54679ac35c3317bb33c0aae7c8bb88a32
+    networks: [edge, stores]
+    volumes:
+      - "${SEARCHLIGHT_TEST_DIR:?}/gateway:/tls:ro"
+      - "${SEARCHLIGHT_TEST_DIR:?}/coordinator:/coordinator:ro"
+      - "${SEARCHLIGHT_TEST_DIR:?}/signing-key:/signing-key:ro"
+    environment:
+      HITCH_GATEWAY_ID: searchlight
+      HITCH_GATEWAY_SIGNING_KEY_FILE: /signing-key
+      HITCH_STORE_SEEDS: *seeds
+      HITCH_TLS_CA_FILE: /tls/ca.pem
+      HITCH_TLS_CERT_FILE: /tls/cert.pem
+      HITCH_TLS_KEY_FILE: /tls/key.pem
+      HITCH_GATEWAY_PRINCIPALS: >-
+        [{"role":"client","id":"searchlight","keyspaces":["articles","secondary","rebuilt"],
+          "cert_file":"/coordinator/cert.pem","key_file":"/coordinator/key.pem"}]
+  initialize:
+    <<: *client
+    entrypoint: ["/usr/local/bin/searchlight-init"]
+  maintenance:
+    <<: *client
+    entrypoint: ["/usr/local/bin/searchlight-maintain"]
+    environment:
+      <<: [*client-env, *metrics-env]
+      SEARCHLIGHT_METRICS_LISTEN_ADDR: "0.0.0.0:8080"
+    volumes:
+      - *identity
+      - *server-tls
+  server: *server
+  peer: *server
+  prometheus:
+    # Prometheus v3.5.0. Quay and Docker Hub publish the same multi-platform digest.
+    image: ${PROMETHEUS_REPOSITORY:-quay.io/prometheus/prometheus}@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    networks: [edge]
+    ports: ["127.0.0.1::9090"]
+    read_only: true
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=1h
+      - --storage.tsdb.retention.size=128MB
+    volumes:
+      - /prometheus
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - "${SEARCHLIGHT_TEST_DIR:?}/metrics:/etc/prometheus/searchlight:ro"
+
+networks:
+  edge:
+  stores:
+    internal: true

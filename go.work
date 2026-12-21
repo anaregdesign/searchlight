@@ -1,0 +1,9 @@
+go 1.26.11
+
+use (
+	./pb
+	./sdk
+	./server
+)
+
+replace github.com/anaregdesign/searchlight/pb v0.0.0 => ./pb

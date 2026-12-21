@@ -1,0 +1,6 @@
+name = "searchlight"
+defaultTargets = ["Searchlight"]
+leanOptions = { warningAsError = true }
+
+[[lean_lib]]
+name = "Searchlight"

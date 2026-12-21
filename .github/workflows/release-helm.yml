@@ -1,0 +1,115 @@
+name: Helm Chart Release
+on:
+  push:
+    tags: ['chart/v*.*.*']
+
+permissions:
+  contents: read
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    if: github.event.created && github.repository == 'anaregdesign/searchlight'
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Pin the published image and exercise the chart
+    needs: verify
+    permissions:
+      contents: read
+      packages: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: '**/go.sum'
+      - name: Install pinned tools
+        run: |
+          bash .github/scripts/setup-helm.sh
+          bash .github/scripts/setup-kind.sh
+      - uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Package the chart and verify the published image
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$GITHUB_REF_NAME" =~ ^chart/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          chart=deploy/helm/searchlight-hitch
+          version=${GITHUB_REF_NAME#chart/v}
+          app=$(awk '/^appVersion:/ {gsub(/"/,"",$2); print $2}' "$chart/Chart.yaml")
+          [[ "$app" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/server/$app" HEAD
+          image=ghcr.io/anaregdesign/searchlight
+          docker buildx imagetools inspect "$image:$app" --format '{{json .Manifest}}' > "$RUNNER_TEMP/image.json"
+          digest=$(jq -er '
+            select(([.manifests[].platform | select(.os=="linux") | .architecture] | sort) == ["amd64","arm64"]) |
+            .digest | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/image.json")
+          docker pull "$image@$digest"
+          test "$(docker image inspect "$image@$digest" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = \
+            "$(git rev-parse "refs/tags/server/$app^{commit}")"
+          grep -Fx "  image: $image:$app" "$chart/values.yaml"
+          sed -i "s|^  image: $image:$app$|  image: $image@$digest|" "$chart/values.yaml"
+          helm package "$chart" --destination "$RUNNER_TEMP"
+          archive="$RUNNER_TEMP/searchlight-hitch-$version.tgz"
+          test -f "$archive"
+          helm show values "$archive" | grep -Fx "  image: $image@$digest"
+          deploy/helm/kind-smoke.sh "$archive"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualified-chart
+          path: ${{ runner.temp }}/searchlight-hitch-*.tgz
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    name: Publish the verified chart archive
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install pinned Helm
+        run: bash .github/scripts/setup-helm.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qualified-chart
+          path: ${{ runner.temp }}
+      - name: Publish a new version and verify the downloaded archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: anaregdesign/charts/searchlight-hitch
+        run: |
+          version=${GITHUB_REF_NAME#chart/v}
+          token=$(curl --fail --silent --show-error --user "$GITHUB_ACTOR:$GH_TOKEN" \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:$REPOSITORY:pull,push" | jq -er .token)
+          status=$(curl --silent --show-error --head --output /dev/null --write-out '%{http_code}' \
+            --header "Authorization: Bearer $token" --header 'Accept: application/vnd.oci.image.manifest.v1+json' \
+            "https://ghcr.io/v2/$REPOSITORY/manifests/$version")
+          if [[ "$status" != 404 ]]; then
+            echo "Refusing to overwrite the chart or proceed without evidence of absence (HTTP $status)."
+            exit 1
+          fi
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'helm registry logout ghcr.io' EXIT
+          archive="searchlight-hitch-$version.tgz"
+          helm push "$RUNNER_TEMP/$archive" "oci://ghcr.io/${REPOSITORY%/*}"
+          mkdir "$RUNNER_TEMP/pulled"
+          helm pull "oci://ghcr.io/$REPOSITORY" --version "$version" --destination "$RUNNER_TEMP/pulled"
+          cmp "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/pulled/$archive"

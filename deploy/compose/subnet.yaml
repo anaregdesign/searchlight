@@ -1,0 +1,10 @@
+# Optional private IPv4 subnets for hosts with full Docker address pools.
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: "${SEARCHLIGHT_TEST_SUBNET:?}"
+  stores:
+    ipam:
+      config:
+        - subnet: "${SEARCHLIGHT_TEST_STORE_SUBNET:?}"

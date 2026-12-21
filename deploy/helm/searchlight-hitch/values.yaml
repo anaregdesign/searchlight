@@ -1,0 +1,55 @@
+clusterDomain: cluster.local
+
+# Replace sample URIs. Each Keyspace must be exclusive to its index.
+indexes:
+  - name: articles
+    keyspace: articles
+    fields: [body, title]
+    partitions: 2
+    readers: [spiffe://searchlight-fixture/reader]
+    writers: [spiffe://searchlight-fixture/writer]
+  - name: secondary
+    keyspace: secondary
+    fields: [body, title]
+    partitions: 1
+    readers: [spiffe://searchlight-fixture/reader]
+    writers: [spiffe://searchlight-fixture/writer]
+
+# Run a single initialization Job on a fresh install. Disable on existing data.
+initialize: true
+hitch:
+  mode: direct
+  principal: searchlight
+  # Use external to omit the bundled Stores and Gateways. Provide the three
+  # Direct HTTPS origins or a Gateway HTTPS origin on 8443 and its egress CIDR.
+  external: false
+  seeds: []
+  endpoint: ""
+  gatewayCIDR: ""
+
+server:
+  # The chart release workflow embeds the verified OCI digest here.
+  image: ghcr.io/anaregdesign/searchlight:v0.0.0
+  replicas: 1
+  metricsClientURIs: [spiffe://searchlight-fixture/metrics]
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+
+maintenance:
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+
+gateway:
+  # Hitch v0.19.0
+  image: ghcr.io/anaregdesign/hitch-gateway@sha256:a407ead642794157806d2ec4d33571b54679ac35c3317bb33c0aae7c8bb88a32
+  replicas: 2
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+
+store:
+  # Hitch v0.19.0
+  image: ghcr.io/anaregdesign/hitch-store@sha256:65f62c077d1eae477d3ce5328f49aadb23ea11a11ba3c578bfd65c86c9c212c6
+  storageClass: ""
+  size: 20Gi
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
