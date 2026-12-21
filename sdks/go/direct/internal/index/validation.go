@@ -7,9 +7,16 @@ import (
 )
 
 var (
-	namePattern = regexp.MustCompile("^[a-z][a-z0-9_-]{0,62}$")
-	idPattern   = regexp.MustCompile("^[A-Za-z0-9._~-]+$")
+	namespacePattern = regexp.MustCompile("^[a-z][a-z0-9-]{0,51}$")
+	namePattern      = regexp.MustCompile("^[a-z][a-z0-9_-]{0,62}$")
+	idPattern        = regexp.MustCompile("^[A-Za-z0-9._~-]+$")
 )
+
+func ValidNamespace(s string) bool     { return namespacePattern.MatchString(s) }
+func Keyspace(namespace string) string { return "searchlight." + namespace }
+
+// Neither component may contain a dot. This key is independent of the Hitch Keyspace.
+func Qualified(namespace, name string) string { return namespace + "." + name }
 
 func ValidName(s string) bool { return namePattern.MatchString(s) }
 

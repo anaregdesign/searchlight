@@ -82,9 +82,9 @@ func TestDirectRemote(t *testing.T) {
 	remote, err := sdk.Open("https://server:8080", "/writer/ca.pem", "/writer/cert.pem", "/writer/key.pem")
 	check(err)
 	defer remote.CloseIdleConnections()
-	meta, err := local.DescribeIndex(ctx, name)
+	meta, err := local.DescribeIndex(ctx, "main", name)
 	check(err)
-	other, err := remote.DescribeIndex(ctx, name)
+	other, err := remote.DescribeIndex(ctx, "main", name)
 	check(err)
 	if !proto.Equal(meta, other) {
 		t.Fatal("index descriptions differ")
@@ -98,7 +98,7 @@ func TestDirectRemote(t *testing.T) {
 	const text = "東京駅 shared"
 	change := func(id string) *sdk.Change { return sdk.Put("route-"+id, 1, &sdk.Field{Name: "body", Text: text}) }
 	write := func(c *sdk.Client, d *sdk.Change) error {
-		_, e := c.Write(ctx, &sdk.WriteRequest{Index: name, Epoch: epoch, Changes: []*sdk.Change{d}})
+		_, e := c.Write(ctx, &sdk.WriteRequest{Namespace: "main", Index: name, Epoch: epoch, Changes: []*sdk.Change{d}})
 		return e
 	}
 	want(write(reader, change("1")), connect.CodePermissionDenied)
@@ -115,14 +115,14 @@ func TestDirectRemote(t *testing.T) {
 		case "write":
 			return write(c, d)
 		default:
-			got, e := c.Get(ctx, &sdk.GetRequest{Index: name, Epoch: epoch, Id: d.Id})
+			got, e := c.Get(ctx, &sdk.GetRequest{Namespace: "main", Index: name, Epoch: epoch, Id: d.Id})
 			if e == nil && !proto.Equal(got.Document, d) {
 				t.Fatalf("unexpected document %v", got.Document)
 			}
 			return e
 		}
 	})
-	a := &sdk.AnalyzeRequest{Index: name, Epoch: epoch, Text: text}
+	a := &sdk.AnalyzeRequest{Namespace: "main", Index: name, Epoch: epoch, Text: text}
 	left, e := local.Analyze(ctx, a)
 	check(e)
 	right, e := remote.Analyze(ctx, a)
@@ -131,7 +131,7 @@ func TestDirectRemote(t *testing.T) {
 		t.Fatal("analysis drift")
 	}
 	one := uint32(1)
-	q := &sdk.SearchRequest{Index: name, Epoch: epoch, Text: "shared", PageSize: &one, ReturnFields: []string{"body"}}
+	q := &sdk.SearchRequest{Namespace: "main", Index: name, Epoch: epoch, Text: "shared", PageSize: &one, ReturnFields: []string{"body"}}
 	first, e := local.Search(ctx, q)
 	check(e)
 	same, e := remote.Search(ctx, q)
@@ -150,7 +150,7 @@ func TestDirectRemote(t *testing.T) {
 		t.Fatalf("continuation differs: %v / %v", next, again)
 	}
 	check(rt.Close())
-	_, e = local.Get(ctx, &sdk.GetRequest{Index: name, Epoch: epoch, Id: "route-1"})
+	_, e = local.Get(ctx, &sdk.GetRequest{Namespace: "main", Index: name, Epoch: epoch, Id: "route-1"})
 	want(e, connect.CodeUnavailable)
 	if _, e = rt.NewClient(prefix + "reader"); e == nil {
 		t.Fatal("reopened drained runtime")

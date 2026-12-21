@@ -3,7 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"slices"
 	"sync/atomic"
@@ -26,8 +26,9 @@ type keyspace interface {
 	Apply(context.Context, *sdk.ApplyRequest) (*sdk.ApplyResponse, error)
 }
 
-// Store binds exactly one immutable index configuration to its exclusive Keyspace.
+// Store binds exactly one immutable index configuration to its immutable history prefix.
 type Store struct {
+	reg         registration
 	cfg         index.Config
 	notify      bool
 	kv          keyspace
@@ -81,7 +82,7 @@ func (s *Store) Config() index.Config {
 }
 
 func manifest(c index.Config) []byte {
-	b := putData([]byte{format, byte(c.Partitions)}, []byte(c.Name))
+	b := putData(binary.BigEndian.AppendUint32([]byte{format, byte(c.Partitions)}, c.ID), []byte(c.Name))
 	b = putData(b, []byte(index.Analyzer))
 	b = putData(b, []byte("BM25-k1=1.2-b=0.75-nanos-1"))
 	for _, f := range c.Fields {
@@ -94,57 +95,18 @@ func Open(ctx context.Context, space *sdk.Keyspace, cfg index.Config, initialize
 	if space == nil || space.Name() == "" {
 		return nil, index.ErrInvalid
 	}
-	s, err := open(ctx, space, cfg, initialize)
-	if err != nil {
-		return nil, err
-	}
-	s.notify = notify
-	return s, nil
+	return registered(ctx, space, cfg, initialize, notify, nil)
 }
 
-func open(ctx context.Context, kv keyspace, cfg index.Config, initialize bool) (*Store, error) {
+func loadHistory(ctx context.Context, kv keyspace, cfg index.Config) (*Store, error) {
 	if err := index.ValidateConfig(cfg); err != nil {
 		return nil, err
 	}
 	s := &Store{cfg: cfg, kv: kv, calls: make(chan struct{}, 8), idle: make(map[string]observation)}
 	s.searches.slot = make(chan struct{}, 1)
 	s.cfg = s.Config()
-	m, e := s.batch(ctx, [][]byte{manifestKey})
-	if e != nil {
-		return nil, e
-	}
-	if m[0] == nil {
-		if !initialize {
-			return nil, index.ErrMissing
-		}
-		c := s.cfg
-		if len(c.Epoch) == 0 {
-			c.Epoch = make([]byte, 16)
-			rand.Read(c.Epoch)
-		}
-		empty, e := s.empty(ctx, nil)
-		if e != nil {
-			return nil, e
-		}
-		if empty {
-			var a sdk.ApplyRequest
-			insert := func(k, v []byte) {
-				a.Checks = append(a.Checks, sdk.CheckAbsent(k))
-				a.Mutations = append(a.Mutations, sdk.PutMutation(k, v))
-			}
-			insert(manifestKey, manifest(c))
-			for _, p := range s.partitions() {
-				h := head{p: p}
-				insert(h.key(), h.encode())
-				insert([]byte{p, allocatorTag}, make([]byte, 8))
-			}
-			if _, e = s.apply(ctx, &a); e != nil && !errors.Is(e, index.ErrAborted) && !errors.Is(e, sdk.ErrUnknownCommit) {
-				return nil, e
-			}
-		}
-	}
-	if _, e = s.inspect(ctx, true); e != nil {
-		return nil, e
+	if _, err := s.inspect(ctx, true); err != nil {
+		return nil, err
 	}
 	return s, nil
 }
@@ -166,6 +128,9 @@ func (s *Store) inspect(ctx context.Context, initial bool) ([]head, error) {
 	rs, e := s.batch(ctx, keys)
 	if e != nil {
 		return nil, e
+	}
+	if initial && rs[0] == nil {
+		return nil, index.ErrMissing
 	}
 	b := rs[0].GetValue()
 	if len(b) < 16 {

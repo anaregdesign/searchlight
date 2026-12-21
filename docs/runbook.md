@@ -8,16 +8,16 @@ Run `scripts/check-hitch.sh direct --serve` from a checkout with Go 1.26.11 or l
 
 ## Configure a deployment
 
-Use a fresh dedicated Keyspace for each index. Assign a Hitch grant for every Keyspace to the configured identity. Use the [Hitch v0.19.0 deployment instructions](https://github.com/anaregdesign/hitch/blob/v0.19.0/docs/adopting.md) to provision storage. Prefer release image digests.
+Provision an empty Keyspace for each Namespace, such as `searchlight.main`. Each registration supplies a Namespace. Assign a Hitch grant for every Keyspace to the configured identity. Use the [Hitch v0.19.0 deployment instructions](https://github.com/anaregdesign/hitch/blob/v0.19.0/docs/adopting.md) to provision storage. Prefer release image digests.
 
-See the [configuration reference](configuration.md) for all settings and the Server v0.4.0 migration. All commands take no arguments. Grant each process read access only to its own mounted files. In Hitch Direct mode, allow access to every advertised Store origin.
+See the [configuration reference](configuration.md) for all settings. All commands take no arguments. Grant each process read access only to its own mounted files. In Hitch Direct mode, allow access to every advertised Store origin.
 
 Example registration for two partitions with a writer and a reader.
 
 ```json
 [{
   "name": "articles",
-  "keyspace": "articles",
+  "namespace": "main",
   "fields": ["body", "title"],
   "partitions": 2,
   "writers": ["spiffe://example.org/ingest"],
@@ -31,8 +31,8 @@ Keep the public RPC port on a private network. Restrict `/livez` and `/readyz` t
 
 ## Rebuild and recover
 
-Follow [SL-18](storage.md#sl-18--rebuild-and-recovery) before changing deployment routes. Stop writes and maintenance for both histories and reconcile source changes, including deletes. Check a restored Hitch backup against the authoritative inventory or a proven source checkpoint. A connector may be behind even before the cut.
+Follow [SL-18](storage.md#sl-18--rebuild-and-recovery). Stop foreground traffic to the affected index. Reconcile uncertain writes, wait for all outstanding notifications to complete and stop maintenance before copying. Keep that fence until new instances are ready. A shared subscription must finish its entire range.
 
-For a fenced copy on the same Hitch deployment, grant the offline command both Keyspaces. Set `SEARCHLIGHT_REBUILD_SOURCE` to the old registration with its known epoch. In `SEARCHLIGHT_INDEXES` put only the destination registration with the same index name, another unused Keyspace and a fresh explicit epoch. Both epochs are mandatory and must differ. Run `searchlight-rebuild`. This streams the latest state including tombstones, recomputes postings and verifies each retained ID against the source. The command never switches traffic or creates an external source checkpoint. Use an authoritative import through Write if the original format or analyzer is no longer readable.
+Set `SEARCHLIGHT_REBUILD_SOURCE` to the active registration with its known epoch. Supply exactly one destination in `SEARCHLIGHT_INDEXES` with the same Namespace and name, a fresh explicit epoch and the desired partition count. Run `searchlight-rebuild`. The command copies current versions including tombstones, verifies both inventories and activates the new registration inside the same Keyspace. It never switches traffic. If interrupted, resume with the same two declarations while fenced.
 
-Keep an interrupted destination offline. Retry against the same pair while fenced or choose a new destination if reconciliation fails. Before switching, validate counts and representative queries under the new epoch. Revoke old writer access and update all grants, clients and routes. After admitting new writes, reconcile those changes before any rollback.
+Restart the Server and worker with the new registration. Check readiness, counts and representative queries before allowing writes. Clients must refresh their epoch using DescribeIndex.

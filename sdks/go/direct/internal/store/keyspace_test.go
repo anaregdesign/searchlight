@@ -3,7 +3,9 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -127,4 +129,45 @@ func (m *memorySpace) Scan(ctx context.Context, r *sdk.ScanRequest) (*sdk.ScanRe
 		page.Records = append(page.Records, m.data[k])
 	}
 	return page, ctx.Err()
+}
+
+// Exercise local codec invariants without the outer Namespace adapter.
+func open(ctx context.Context, kv keyspace, cfg index.Config, initialize bool) (*Store, error) {
+	if err := index.ValidateConfig(cfg); err != nil {
+		return nil, err
+	}
+	s := &Store{cfg: cfg, kv: kv, calls: make(chan struct{}, 8), idle: make(map[string]observation)}
+	s.searches.slot = make(chan struct{}, 1)
+	s.cfg = s.Config()
+	m, e := s.batch(ctx, [][]byte{manifestKey})
+	if e != nil {
+		return nil, e
+	}
+	if m[0] == nil {
+		if !initialize {
+			return nil, index.ErrMissing
+		}
+		c := s.cfg
+		if len(c.Epoch) == 0 {
+			c.Epoch = make([]byte, 16)
+			rand.Read(c.Epoch)
+		}
+		empty, e := s.empty(ctx, nil)
+		if e != nil {
+			return nil, e
+		}
+		if !empty {
+			return nil, corrupt
+		}
+		var a sdk.ApplyRequest
+		insert := func(k, v []byte) {
+			a.Checks = append(a.Checks, sdk.CheckAbsent(k))
+			a.Mutations = append(a.Mutations, sdk.PutMutation(k, v))
+		}
+		initialRecords(c, insert)
+		if _, e = s.apply(ctx, &a); e != nil && !errors.Is(e, index.ErrAborted) && !errors.Is(e, sdk.ErrUnknownCommit) {
+			return nil, e
+		}
+	}
+	return loadHistory(ctx, kv, cfg)
 }

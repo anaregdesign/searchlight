@@ -33,7 +33,7 @@ func settings() snapshot {
 		"SEARCHLIGHT_HITCH_KEY_FILE":          "key.pem",
 		"SEARCHLIGHT_HITCH_CERT_FILE":         "cert.pem",
 		"SEARCHLIGHT_HITCH_CA_FILE":           "hitch.pem",
-		"SEARCHLIGHT_INDEXES":                 `[{"name":"articles","keyspace":"main","fields":["body"]}]`,
+		"SEARCHLIGHT_INDEXES":                 `[{"name":"articles","namespace":"main","fields":["body"]}]`,
 		"SEARCHLIGHT_CURSOR_KEY_FILE":         "key.bin",
 		"SEARCHLIGHT_TLS_CLIENT_CA_FILE":      "clients.pem",
 		"SEARCHLIGHT_TLS_METRICS_CLIENT_URIS": `["spiffe://test/metrics"]`,
@@ -46,7 +46,7 @@ func TestSharedListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ClientCAFile() != "clients.pem" || !reflect.DeepEqual(cfg.MetricsReaders, []string{"spiffe://test/metrics"}) || !reflect.DeepEqual(cfg.Keyspaces(), []string{"main"}) || cfg.Limits != direct.DefaultLimits() {
+	if cfg.ClientCAFile() != "clients.pem" || !reflect.DeepEqual(cfg.MetricsReaders, []string{"spiffe://test/metrics"}) || !reflect.DeepEqual(cfg.Keyspaces(), []string{"searchlight.main"}) || cfg.Limits != direct.DefaultLimits() {
 		t.Fatal("lost product settings")
 	}
 	for _, name := range []string{"SEARCHLIGHT_LISTEN_ADDR", "SEARCHLIGHT_TLS_CERT_FILE", "SEARCHLIGHT_TLS_KEY_FILE", "WHISTLE_HITCH_MODE", "FLASHLIGHT_TLS_METRICS_CLIENT_URIS"} {

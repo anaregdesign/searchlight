@@ -31,7 +31,7 @@ access independently of the application's Direct or Remote SDK route.
 | ENV06 | `HITCH_MODE` | Hitch route selector. The wire values are `direct` and `gateway`. | CFG-02, CFG-05 |
 | ENV07 | `HITCH_SEEDS` | Three Hitch Direct Catalog voters with explicit Store IDs and HTTPS origins. | CFG-02 |
 | ENV08 | `HITCH_ENDPOINT` | One Hitch Gateway HTTPS origin. | CFG-02 |
-| ENV09 | `HITCH_KEYSPACE` | Single Hitch Keyspace where applicable. Searchlight assigns a Keyspace per index. | CFG-01 |
+| ENV09 | `HITCH_KEYSPACE` | Single Hitch Keyspace where applicable. Searchlight derives a Keyspace per Namespace. | CFG-01 |
 | ENV10 | `HITCH_CA_FILE` | Trust roots for Hitch servers. | CFG-01 |
 | ENV11 | `HITCH_CERT_FILE` | Data client certificate chain path for Hitch. | CFG-01 |
 | ENV12 | `HITCH_KEY_FILE` | Data client private key path for Hitch. | CFG-01 |

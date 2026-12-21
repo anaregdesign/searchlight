@@ -4,9 +4,9 @@
 
 A [shared host](hosting.md) supplies its own listener address, serving certificate and private key. Searchlight still reads its client CA file and metrics grants. The scope column below distinguishes these inputs from standalone settings.
 
-## Upgrade to Server v0.4.0
+## Hitch settings
 
-Update every command and its environment together. The previous Hitch Direct setting was a JSON array of three HTTPS origins. Preserve each origin's former position as its explicit Store ID, starting at 1. Include a numeric port on every origin. A previous array of `["https://a:8443","https://b:8443","https://c:8443"]` becomes the following.
+In Direct mode assign each Store ID to its HTTPS origin with a numeric port.
 
 ```dotenv
 SEARCHLIGHT_HITCH_MODE=direct
@@ -20,11 +20,11 @@ SEARCHLIGHT_HITCH_MODE=gateway
 SEARCHLIGHT_HITCH_ENDPOINT=https://gateway:8443
 ```
 
-An empty value is an error for a setting in scope, including the prohibited route. Omit optional settings to use their defaults. Each listener needs a numeric port from 1 through 65535. For rollback, restore the previous binary and its matching environment together. These changes require no index rebuild.
+An empty value is an error for a setting in scope, including the prohibited route. Omit optional settings to use their defaults. Each listener needs a numeric port from 1 through 65535.
 
 ## Maintenance settings
 
-See [maintenance notifications](maintenance.md) for the optional `maintenance_events` field on each index. It defaults to false. Only enable it after provisioning the Topic and Group in the dedicated Keyspace. Hosted maintenance reads the Hitch route, credentials and `SEARCHLIGHT_INDEXES` only.
+See [maintenance notifications](maintenance.md) for the optional `maintenance_events` field on each index. It defaults to false. Only enable it after provisioning the Topic and Group in the Namespace Keyspace. Hosted maintenance reads the Hitch route, credentials and `SEARCHLIGHT_INDEXES` only.
 
 ## Command settings
 
@@ -42,7 +42,7 @@ The [schema](../server/internal/config/schema.go) declares the settings below. T
 | `SEARCHLIGHT_HITCH_CA_FILE` | Hitch server CA bundle | all commands and shared hosts | required | PEM file path | — | `/hitch/ca.pem` | false |
 | `SEARCHLIGHT_HITCH_CERT_FILE` | Hitch coordinator or Gateway client certificate | all commands and shared hosts | required | PEM file path | — | `/hitch/cert.pem` | false |
 | `SEARCHLIGHT_HITCH_KEY_FILE` | Hitch client private key | all commands and shared hosts | required | PEM file path | — | `/hitch/key.pem` | true |
-| `SEARCHLIGHT_INDEXES` | Index registrations with distinct names and dedicated Hitch Keyspaces | all commands and shared hosts | required | nonempty JSON array | — | `[{"name":"articles","keyspace":"main","fields":["body"],"epoch":"234567890abcdef1234567890abcdef1"}]` | false |
+| `SEARCHLIGHT_INDEXES` | Index registrations with distinct names within each Namespace | all commands and shared hosts | required | nonempty JSON array | — | `[{"name":"articles","namespace":"main","fields":["body"],"epoch":"234567890abcdef1234567890abcdef1"}]` | false |
 | `SEARCHLIGHT_LISTEN_ADDR` | Server HTTPS listen address | searchlight | optional | host:port | `:8080` | `127.0.0.1:8080` | false |
 | `SEARCHLIGHT_CURSOR_KEY_FILE` | Shared cursor key for all serving replicas | searchlight and shared hosts | required | file path to exactly 32 random bytes | — | `/cursor-key` | true |
 | `SEARCHLIGHT_TLS_CERT_FILE` | Server TLS certificate | searchlight and continuous searchlight-maintain with metrics enabled | required | PEM file path | — | `/tls/cert.pem` | false |
@@ -56,13 +56,13 @@ The [schema](../server/internal/config/schema.go) declares the settings below. T
 | `SEARCHLIGHT_RPC_TIMEOUT` | RPC timeout subject to earlier request deadlines | searchlight and shared hosts | optional | Go duration from 1ms to 10m | `30s` | `30s` | false |
 | `SEARCHLIGHT_MAINTAIN_ONCE` | Run a single maintenance pass and exit | searchlight-maintain | optional | true or false | `false` | `true` | false |
 | `SEARCHLIGHT_METRICS_LISTEN_ADDR` | Worker HTTPS metrics address. Omit to disable this listener | continuous searchlight-maintain | optional | host:port | — | `127.0.0.1:8081` | false |
-| `SEARCHLIGHT_REBUILD_SOURCE` | Source index registration with an explicit epoch | searchlight-rebuild | required | JSON object | — | `{"name":"articles","keyspace":"old","fields":["body"],"epoch":"1234567890abcdef1234567890abcdef"}` | false |
+| `SEARCHLIGHT_REBUILD_SOURCE` | Source index registration with an explicit epoch | searchlight-rebuild | required | JSON object | — | `{"name":"articles","namespace":"main","fields":["body"],"epoch":"1234567890abcdef1234567890abcdef"}` | false |
 
 <!-- schema:end -->
 
 ## Operational details
 
-- Run `searchlight-init` with the same index registrations as the Server. An omitted partition count means one. Use sorted, unique fields. Each registration names its own Keyspace.
+- Run `searchlight-init` with the same index registrations as the Server. An omitted partition count means one. Use sorted, unique fields. Each registration requires `namespace` and `name`. Use unique names and unique explicit epochs within a Namespace. Only a Namespace selects a Keyspace. For example, `main` selects `searchlight.main`.
 - Keep the same cursor key on every Server. Rotation invalidates previous cursors. The admission budget reserves 48 MiB per Search, 384 MiB per Write and 16 MiB per other call. Process memory can exceed this budget.
 - Continuous `searchlight-maintain` uses incoming TLS settings only when its metrics listener is enabled. A single pass ignores the metrics address and incoming TLS settings.
-- Run `searchlight-rebuild` with exactly one destination index and a source with the same name. Require distinct Keyspaces and distinct explicit epochs. Each epoch is 32 lowercase hexadecimal digits.
+- Run `searchlight-rebuild` with exactly one destination index and a source with the same Namespace and name. Require distinct explicit epochs. Each epoch is 32 lowercase hexadecimal digits.

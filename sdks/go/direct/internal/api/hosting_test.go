@@ -38,7 +38,7 @@ func TestLeanHostingRuntime(t *testing.T) {
 				}
 				return nil
 			}}
-			h := New(map[string]Binding{"articles": {Backend: yes}, "other": {Backend: last}}, [32]byte{}, nil, Defaults())
+			h := New(map[string]Binding{"main.articles": {Backend: yes}, "other": {Backend: last}}, [32]byte{}, nil, Defaults())
 			n, err := strconv.Atoi(f[1])
 			if err != nil || n > cap(h.probes) {
 				t.Fatal(row)

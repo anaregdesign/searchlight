@@ -128,8 +128,8 @@ func call[A, B any](ctx context.Context, fn func(context.Context, *connect.Reque
 	return r.Msg, nil
 }
 
-func (c *Client) DescribeIndex(ctx context.Context, name string) (*DescribeIndexResponse, error) {
-	return call(ctx, c.service.DescribeIndex, &pb.DescribeIndexRequest{Index: name})
+func (c *Client) DescribeIndex(ctx context.Context, namespace, name string) (*DescribeIndexResponse, error) {
+	return call(ctx, c.service.DescribeIndex, &pb.DescribeIndexRequest{Namespace: namespace, Index: name})
 }
 
 // Write publishes a complete batch. A missing response can leave an unknown

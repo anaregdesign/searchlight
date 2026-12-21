@@ -22,8 +22,8 @@ before(async () => {
   assert.ok(value, "missing mTLS fixture endpoint");
   credentials = JSON.parse(value);
   client = new Client({ ...credentials, ca: Buffer.from(credentials.ca) });
-  const { epoch } = await client.describeIndex(index);
-  route = { index, epoch };
+  const { epoch } = await client.describeIndex("main", index);
+  route = { namespace: "main", index, epoch };
 }, { timeout: 120_000 });
 
 after(async () => {
@@ -44,18 +44,18 @@ test("only HTTPS origins with mTLS credentials are accepted", async () => {
     assert.throws(() => new Client({ ...credentials, [key]: "" }), TypeError);
   }
   const untrusted = new Client({ ...credentials, ca: credentials.cert });
-  await assert.rejects(untrusted.describeIndex(index), /certificate/i);
+  await assert.rejects(untrusted.describeIndex("main", index), /certificate/i);
 });
 
 test("DescribeIndex exposes discovery metadata and preserves access failures", async () => {
-  const info = await client.describeIndex(index);
+  const info = await client.describeIndex("main", index);
   assert.equal(info.analyzer, "mixed-1");
   assert.deepEqual(info.fields, ["body", "title"]);
   assert.equal(info.limits.pageSize, 100);
   assert.equal(info.limits.projectedPageSize, 64);
   assert.equal(info.epoch.length, 16);
-  await assert.rejects(client.describeIndex("private"), { code: Code.PermissionDenied });
-  await assert.rejects(client.describeIndex(index, { signal: AbortSignal.abort() }), { code: Code.Canceled });
+  await assert.rejects(client.describeIndex("main", "private"), { code: Code.PermissionDenied });
+  await assert.rejects(client.describeIndex("main", index, { signal: AbortSignal.abort() }), { code: Code.Canceled });
 });
 
 test("Write sends an atomic mixed batch with exact uint64 versions", async () => {

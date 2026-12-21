@@ -34,7 +34,7 @@ func TestLeanMaintenance(t *testing.T) {
 		}
 		plans := map[string]*work{"0": {plan: finish(at(17), enabled, ok)}, "1": {}}
 		for _, src := range trace[1:] {
-			schedule(plans, request{name: string(src)})
+			plans[string(src)].wake()
 		}
 		p := plans["0"]
 		if !p.earliest.Equal(at(floor)) || !p.due.Equal(at(due)) || p.ready(at(now)) != ready {

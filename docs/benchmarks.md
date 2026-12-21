@@ -4,20 +4,20 @@
 
 ## Reproduce a comparison
 
-Use image digests for published comparisons. Build the benchmark once per fixture from the **same checkout** for both images. The example compares the initial release with the current source. Each pair runs sequentially. A second round reverses the execution order. Open `summary.md` in the new output directory to find the comparison for each pair.
+Use image digests for published comparisons. Build the benchmark once per fixture from the **same checkout** for both images. Set BASELINE_IMAGE to the digest of a build using the same Namespace contract. Each pair runs sequentially. A second round reverses the execution order. Open `summary.md` in the new output directory to find the comparison for each pair.
 
 ```bash
 set -eu
 out=$(mktemp -d)/results
-base=ghcr.io/anaregdesign/searchlight@sha256:715ebfe461d0aad22a420074d4492d10d5f3b0a0eb7dfbc0d82398e15387482f
+base=${BASELINE_IMAGE:?Specify a Namespace build by digest}
 docker build --label org.opencontainers.image.revision="$(git rev-parse HEAD)" -t searchlight:measure .
 python3 benchmarks/run.py --baseline "$base" --candidate searchlight:measure \
-  --baseline-projection false --output "$out" --documents 1024 --samples 40 --rounds 2
+  --output "$out" --documents 1024 --samples 40 --rounds 2
 python3 benchmarks/run.py --report "$out"
 echo "$out"
 ```
 
-Only v0.0.0 needs `--baseline-projection false`. By default both sides use the same interface with projection enabled. Disable it on both sides to compare serial Get calls. The runner defaults to one round of all four scenarios in both modes with 512 documents and 40 samples. For a shorter run add `--modes direct --scenarios catalog support --documents 128 --samples 4`. Each run writes to a fresh directory outside the repository. No command publishes the results.
+By default both sides use the same interface with projection enabled. Disable it on both sides to compare serial Get calls. The runner defaults to one round of all four scenarios in both modes with 512 documents and 40 samples. For a shorter run add `--modes direct --scenarios catalog support --documents 128 --samples 4`. Each run writes to a fresh directory outside the repository. No command publishes the results.
 
 The [runner](../benchmarks/run.py) records `plan.json` before starting. Each side of a pair has its own directory under `round-01/direct/catalog` or the corresponding round, mode and scenario. The [comparator](../benchmarks/compare.py) checks the runner and fixture hashes, mode, Docker resources, stage counts, errors, relevance, ordered result hashes and per-operation Prometheus counts. A changed image ID for the same side stops the run. Keep any failed directory and inspect the first error before starting a new comparison. The standalone `--report` operation revalidates the JSON and regenerates Markdown offline. To inspect a single pair, use `python3 benchmarks/compare.py BASELINE_DIR CANDIDATE_DIR`.
 

@@ -7,13 +7,15 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/anaregdesign/camp/workerpool"
 )
 
 func TestMaintenanceConfiguration(t *testing.T) {
 	env := map[string]string{
 		"SEARCHLIGHT_HITCH_MODE": "gateway", "SEARCHLIGHT_HITCH_ENDPOINT": "https://gateway:8443",
 		"SEARCHLIGHT_HITCH_CA_FILE": "ca.pem", "SEARCHLIGHT_HITCH_CERT_FILE": "cert.pem", "SEARCHLIGHT_HITCH_KEY_FILE": "key.pem",
-		"SEARCHLIGHT_INDEXES":         `[{"name":"a","fields":["body"],"keyspace":"app/a","maintenance_events":true},{"name":"b","fields":["body"],"keyspace":"app/b"}]`,
+		"SEARCHLIGHT_INDEXES":         `[{"name":"a","fields":["body"],"namespace":"app","maintenance_events":true},{"name":"b","fields":["body"],"namespace":"app"}]`,
 		"SEARCHLIGHT_CURSOR_KEY_FILE": "", "SEARCHLIGHT_METRICS_LISTEN_ADDR": "invalid", "SEARCHLIGHT_MAINTAIN_ONCE": "invalid",
 	}
 	lookup := func(k string) (string, bool) { v, ok := env[k]; return v, ok }
@@ -22,7 +24,7 @@ func TestMaintenanceConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Keyspaces()[0] = "other"
-	if !slices.Equal(cfg.Keyspaces(), []string{"app/a", "app/b"}) {
+	if !slices.Equal(cfg.Keyspaces(), []string{"searchlight.app"}) {
 		t.Fatal("bad scopes")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -33,7 +35,7 @@ func TestMaintenanceConfiguration(t *testing.T) {
 	if _, err = LoadMaintenance(nil); err == nil {
 		t.Fatal("missing lookup accepted")
 	}
-	for _, value := range []string{`[]`, `[{"name":"a","fields":["x"],"keyspace":"a","maintenance_events":"false"}]`, `[{"name":"a","fields":["x"],"keyspace":"a"},{"name":"b","fields":["x"],"keyspace":"a"}]`} {
+	for _, value := range []string{`[]`, `[{"name":"a","fields":["x"],"namespace":"a","maintenance_events":"false"}]`, `[{"name":"a","fields":["x"],"namespace":"a"},{"name":"a","fields":["x"],"namespace":"a"}]`} {
 		env["SEARCHLIGHT_INDEXES"] = value
 		if _, err = LoadMaintenance(lookup); err == nil {
 			t.Fatal(value)
@@ -72,5 +74,28 @@ func TestCloseJoinsWorker(t *testing.T) {
 	wg.Wait()
 	if !errors.Is(<-done, context.Canceled) || released.Load() != 1 || m.execute(t.Context(), nil) == nil {
 		t.Fatal("close")
+	}
+}
+
+func TestHostOwnsPoolShutdown(t *testing.T) {
+	pool, err := workerpool.New(workerpool.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := false
+	m := own(nil, func() { released = true })
+	m.pool = pool
+	if m.Close() == nil || released {
+		t.Fatal("premature release")
+	}
+	select {
+	case <-pool.Done():
+		t.Fatal("unexpected drain")
+	default:
+	}
+	pool.Drain()
+	<-pool.Done()
+	if err := m.Close(); err != nil || !released {
+		t.Fatal(err)
 	}
 }

@@ -48,7 +48,7 @@ func TestIntegration(t *testing.T) {
 	}
 	writer, reader := client(base, "writer"), client(peer, "reader")
 	const name = "articles"
-	meta, e := writer.DescribeIndex(ctx, name)
+	meta, e := writer.DescribeIndex(ctx, "main", name)
 	check(e)
 	if len(meta.Epoch) != 16 || !slices.Equal(meta.Fields, []string{"body", "title"}) || meta.Analyzer != "mixed-1" || meta.GetLimits().GetDocumentUnits() != 8192 || meta.GetLimits().GetProjectedPageSize() != 64 {
 		t.Fatal(meta)
@@ -57,17 +57,17 @@ func TestIntegration(t *testing.T) {
 	field := func(text string) *Field { return &Field{Name: "body", Text: text} }
 	get := func(id string) *Change {
 		t.Helper()
-		r, err := reader.Get(ctx, &GetRequest{Index: name, Epoch: epoch, Id: id})
+		r, err := reader.Get(ctx, &GetRequest{Namespace: "main", Index: name, Epoch: epoch, Id: id})
 		check(err)
 		return r.Document
 	}
 	write := func(changes ...*Change) error {
-		_, err := writer.Write(ctx, &WriteRequest{Index: name, Epoch: epoch, Changes: changes})
+		_, err := writer.Write(ctx, &WriteRequest{Namespace: "main", Index: name, Epoch: epoch, Changes: changes})
 		return err
 	}
 	search := func(text string, mode Mode) []string {
 		t.Helper()
-		r, err := reader.Search(ctx, &SearchRequest{Index: name, Epoch: epoch, Mode: mode, Text: text})
+		r, err := reader.Search(ctx, &SearchRequest{Namespace: "main", Index: name, Epoch: epoch, Mode: mode, Text: text})
 		check(err)
 		ids := make([]string, len(r.Hits))
 		for i, h := range r.Hits {
@@ -89,7 +89,7 @@ func TestIntegration(t *testing.T) {
 		if ids := search("東京駅 go", Phrase); !slices.Equal(ids, []string{"station"}) {
 			t.Fatal(ids)
 		}
-		req := &SearchRequest{Index: name, Epoch: epoch, Text: "京", ReturnFields: []string{"title", "body"}}
+		req := &SearchRequest{Namespace: "main", Index: name, Epoch: epoch, Text: "京", ReturnFields: []string{"title", "body"}}
 		projected, err := reader.Search(ctx, req)
 		check(err)
 		if len(projected.Hits) != 3 {
@@ -116,19 +116,39 @@ func TestIntegration(t *testing.T) {
 			t.Fatal(ids)
 		}
 	}
+	preview, e := reader.DescribeIndex(ctx, "preview", name)
+	if e != nil || bytes.Equal(preview.Epoch, epoch) {
+		t.Fatal("Namespace identity", e)
+	}
+	if _, err := reader.DescribeIndex(ctx, "", name); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatal("empty Namespace", err)
+	}
+	if _, err := reader.DescribeIndex(ctx, "main.article", name); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatal("raw Keyspace", err)
+	}
+	if _, err := reader.Get(ctx, &GetRequest{Namespace: "preview", Index: name, Epoch: epoch, Id: "a"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatal("stale history", err)
+	}
+	if _, err := writer.Write(ctx, &WriteRequest{Namespace: "preview", Index: name, Epoch: preview.Epoch, Changes: []*Change{Put("a", 1, &Field{Name: "body", Text: "preview"})}}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := reader.Get(ctx, &GetRequest{Namespace: "preview", Index: name, Epoch: preview.Epoch, Id: "a"})
+	if err != nil || result.GetDocument().GetPut().GetFields()[0].Text != "preview" {
+		t.Fatal("preview read", err)
+	}
 	if os.Getenv("SEARCHLIGHT_TEST_RESTART") == "1" {
 		verify()
 		return
 	}
-	_, e = client(base, "unknown").DescribeIndex(ctx, name)
+	_, e = client(base, "unknown").DescribeIndex(ctx, "main", name)
 	want(e, connect.CodePermissionDenied)
-	_, e = reader.Write(ctx, &WriteRequest{Index: name, Epoch: epoch, Changes: []*Change{Delete("a", 1)}})
+	_, e = reader.Write(ctx, &WriteRequest{Namespace: "main", Index: name, Epoch: epoch, Changes: []*Change{Delete("a", 1)}})
 	want(e, connect.CodePermissionDenied)
-	_, e = reader.Get(ctx, &GetRequest{Index: name, Epoch: bytes.Repeat([]byte{42}, 16), Id: "a"})
+	_, e = reader.Get(ctx, &GetRequest{Namespace: "main", Index: name, Epoch: bytes.Repeat([]byte{42}, 16), Id: "a"})
 	want(e, connect.CodeFailedPrecondition)
-	_, e = reader.Analyze(ctx, &AnalyzeRequest{Index: name, Epoch: epoch, Text: "!!!"})
+	_, e = reader.Analyze(ctx, &AnalyzeRequest{Namespace: "main", Index: name, Epoch: epoch, Text: "!!!"})
 	want(e, connect.CodeInvalidArgument)
-	analysis, e := reader.Analyze(ctx, &AnalyzeRequest{Index: name, Epoch: epoch, Text: "Ｇｏ東京駅"})
+	analysis, e := reader.Analyze(ctx, &AnalyzeRequest{Namespace: "main", Index: name, Epoch: epoch, Text: "Ｇｏ東京駅"})
 	check(e)
 	if len(analysis.Atoms) != 2 || !slices.Equal(analysis.Atoms[1].Terms, []string{"B東京", "B京駅"}) {
 		t.Fatal(analysis)
@@ -137,7 +157,7 @@ func TestIntegration(t *testing.T) {
 	want(write(Put("x", 1, field(strings.Repeat("a", 257)))), connect.CodeResourceExhausted)
 	initial := []*Change{Put("a", 1, field("猫 go go")), Put("b", 1, field("go 赤")), Put("c", 1, field("犬"))}
 	check(write(initial...))
-	req := &SearchRequest{Index: name, Epoch: epoch, Text: "GO", PageSize: proto.Uint32(1)}
+	req := &SearchRequest{Namespace: "main", Index: name, Epoch: epoch, Text: "GO", PageSize: proto.Uint32(1)}
 	page, e := writer.Search(ctx, req)
 	check(e)
 	if len(page.Hits) != 1 || page.Hits[0].Id != "a" || page.Hits[0].ScoreNanos != 566579717 || len(page.NextCursor) == 0 {
@@ -190,7 +210,7 @@ func TestIntegration(t *testing.T) {
 		t.Fatal(last)
 	}
 	want(write(Put("d", 1, field("ghost")), Put("b", 1, field("conflict"))), connect.CodeAlreadyExists)
-	_, e = reader.Get(ctx, &GetRequest{Index: name, Epoch: epoch, Id: "d"})
+	_, e = reader.Get(ctx, &GetRequest{Namespace: "main", Index: name, Epoch: epoch, Id: "d"})
 	want(e, connect.CodeNotFound)
 	check(write(Put("a", 2, field("猫"))))
 	_, e = writer.Search(ctx, req)
@@ -208,12 +228,12 @@ func TestIntegration(t *testing.T) {
 	check(write(Delete("c", 2)))
 	score(609969519)
 	want(write(initial[2]), connect.CodeFailedPrecondition)
-	meta2, e := reader.DescribeIndex(ctx, "secondary")
+	meta2, e := reader.DescribeIndex(ctx, "main", "secondary")
 	check(e)
 	if bytes.Equal(meta2.Epoch, epoch) {
 		t.Fatal("epoch reuse")
 	}
-	_, e = reader.Get(ctx, &GetRequest{Index: "secondary", Epoch: meta2.Epoch, Id: "b"})
+	_, e = reader.Get(ctx, &GetRequest{Namespace: "main", Index: "secondary", Epoch: meta2.Epoch, Id: "b"})
 	want(e, connect.CodeNotFound)
 	var text strings.Builder
 	for i := range 1000 {

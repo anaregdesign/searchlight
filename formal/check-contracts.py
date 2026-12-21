@@ -53,6 +53,11 @@ def scan(files, inventory=False):
     for path in ("docs/maintenance.md", "docs/verification.md"):
         if re.findall(r"^\| (SL-EVT-\d+) ", files[path], re.M) != events:
             raise ValueError(f"Missing, duplicated or reordered maintenance claims in {path}")
+    namespaces = [f"SL-NS-{n:02}" for n in range(1, 7)]
+    for path, pattern in (("docs/specification.md", r"^### (SL-NS-\d+) "),
+                          ("docs/verification.md", r"^\| (SL-NS-\d+) ")):
+        if re.findall(pattern, files[path], re.M) != namespaces:
+            raise ValueError(f"Missing, duplicated or reordered Namespace claims in {path}")
     words = set((ROOT / "formal/reviewed-words.txt").read_text().split())
     forms = {}
     for name, key in names.items():
@@ -98,6 +103,8 @@ def main():
     size = scan(files, "--inventory" in sys.argv)
     if "--test" in sys.argv:
         bad = [
+            {"docs/specification.md": files["docs/specification.md"].replace("### SL-NS-01 ", "### SL-NS-02 ")},
+            {"docs/verification.md": files["docs/verification.md"].replace("| SL-NS-05 ", "| missing ")},
             {"docs/future.md": "New scope"},
             {"docs/maintenance.md": files["docs/maintenance.md"].replace("| SL-EVT-01 ", "| SL-EVT-02 ")},
             {"docs/verification.md": files["docs/verification.md"].replace("| SL-EVT-03 ", "| missing ")},

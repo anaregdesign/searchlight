@@ -28,7 +28,7 @@ type runner struct {
 }
 
 func (b *runner) get(id string) (*sdk.Change, error) {
-	res, err := b.client.Get(b.ctx, &sdk.GetRequest{Index: indexName, Epoch: b.epoch, Id: id})
+	res, err := b.client.Get(b.ctx, &sdk.GetRequest{Namespace: "main", Index: indexName, Epoch: b.epoch, Id: id})
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +37,7 @@ func (b *runner) get(id string) (*sdk.Change, error) {
 
 func (b *runner) write(changes []*sdk.Change) sample {
 	start := time.Now()
-	_, err := b.client.Write(b.ctx, &sdk.WriteRequest{Index: indexName, Epoch: b.epoch, Changes: changes})
+	_, err := b.client.Write(b.ctx, &sdk.WriteRequest{Namespace: "main", Index: indexName, Epoch: b.epoch, Changes: changes})
 	return sample{duration: time.Since(start), rpcs: 1, rpcErr: err, docs: len(changes), sum: digest(changes)}
 }
 
@@ -64,7 +64,7 @@ func (b *runner) verify(a article, version uint64, deleted bool) sample {
 
 func (b *runner) search(q question, save, second, render bool) sample {
 	size := uint32(q.limit)
-	req := &sdk.SearchRequest{Index: indexName, Epoch: b.epoch, Mode: q.mode, Text: q.text, PageSize: &size}
+	req := &sdk.SearchRequest{Namespace: "main", Index: indexName, Epoch: b.epoch, Mode: q.mode, Text: q.text, PageSize: &size}
 	var prior []hit
 	if second {
 		req.Cursor = b.cursor
@@ -158,7 +158,7 @@ func (r *report) run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	r.RPCs++
-	meta, err := c.DescribeIndex(ctx, indexName)
+	meta, err := c.DescribeIndex(ctx, "main", indexName)
 	if err != nil {
 		return err
 	}

@@ -13,16 +13,19 @@ import (
 // bytes in the continuation would exceed the budget for full-length queries.
 type cursorSigner [32]byte
 type cursorScope struct {
-	principal, index, text string
-	epoch                  []byte
-	mode                   index.Mode
-	limit                  int
-	fields                 []string
+	principal, index string
+	indexID          uint32
+	text             string
+	epoch            []byte
+	mode             index.Mode
+	limit            int
+	fields           []string
 }
 
 func (k cursorSigner) mac(scope cursorScope, payload []byte) []byte {
 	m := hmac.New(sha256.New, k[:])
-	m.Write([]byte("searchlight/cursor/2"))
+	m.Write([]byte("searchlight/cursor/3"))
+	m.Write(binary.BigEndian.AppendUint32(nil, scope.indexID))
 	for _, v := range []string{scope.principal, scope.index, scope.text} {
 		m.Write(binary.BigEndian.AppendUint32(nil, uint32(len(v))))
 		m.Write([]byte(v))
@@ -37,7 +40,7 @@ func (k cursorSigner) mac(scope cursorScope, payload []byte) []byte {
 }
 
 func (k cursorSigner) sign(scope cursorScope, generations []uint64, last index.Hit) []byte {
-	p := append([]byte{2, byte(len(generations))}, scope.epoch...)
+	p := append([]byte{3, byte(len(generations))}, scope.epoch...)
 	for _, g := range generations {
 		p = binary.BigEndian.AppendUint64(p, g)
 	}
@@ -54,7 +57,7 @@ func (k cursorSigner) read(scope cursorScope, token []byte, q *index.Query) erro
 		return index.ErrInvalid
 	}
 	p, tag := token[:len(token)-sha256.Size], token[len(token)-sha256.Size:]
-	if !hmac.Equal(tag, k.mac(scope, p)) || p[0] != 2 {
+	if !hmac.Equal(tag, k.mac(scope, p)) || p[0] != 3 {
 		return index.ErrInvalid
 	}
 	if !bytes.Equal(scope.epoch, p[2:18]) {

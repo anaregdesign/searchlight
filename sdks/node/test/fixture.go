@@ -96,7 +96,7 @@ func unexpected() error {
 }
 
 func (*peer) DescribeIndex(_ context.Context, r *connect.Request[pb.DescribeIndexRequest]) (*connect.Response[pb.DescribeIndexResponse], error) {
-	if r.Msg.Index != indexName {
+	if r.Msg.Namespace != "main" || r.Msg.Index != indexName {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("grant required"))
 	}
 	return connect.NewResponse(&pb.DescribeIndexResponse{
@@ -107,7 +107,7 @@ func (*peer) DescribeIndex(_ context.Context, r *connect.Request[pb.DescribeInde
 
 func (p *peer) Write(_ context.Context, r *connect.Request[pb.WriteRequest]) (*connect.Response[pb.WriteResponse], error) {
 	msg := r.Msg
-	if msg.Index != indexName || !bytes.Equal(msg.Epoch, epoch) {
+	if msg.Namespace != "main" || msg.Index != indexName || !bytes.Equal(msg.Epoch, epoch) {
 		return nil, unexpected()
 	}
 	if len(msg.Changes) == 1 && proto.Equal(msg.Changes[0], removed) {
@@ -125,7 +125,7 @@ func (p *peer) Write(_ context.Context, r *connect.Request[pb.WriteRequest]) (*c
 }
 
 func (*peer) Get(_ context.Context, r *connect.Request[pb.GetRequest]) (*connect.Response[pb.GetResponse], error) {
-	if r.Msg.Index != indexName {
+	if r.Msg.Namespace != "main" || r.Msg.Index != indexName {
 		return nil, unexpected()
 	}
 	if !bytes.Equal(r.Msg.Epoch, epoch) {
@@ -140,7 +140,7 @@ func (*peer) Get(_ context.Context, r *connect.Request[pb.GetRequest]) (*connect
 }
 
 func (*peer) Analyze(_ context.Context, r *connect.Request[pb.AnalyzeRequest]) (*connect.Response[pb.AnalyzeResponse], error) {
-	if !proto.Equal(r.Msg, &pb.AnalyzeRequest{Index: indexName, Epoch: epoch, Text: "Ｇｏ東京駅"}) {
+	if !proto.Equal(r.Msg, &pb.AnalyzeRequest{Namespace: "main", Index: indexName, Epoch: epoch, Text: "Ｇｏ東京駅"}) {
 		return nil, unexpected()
 	}
 	return connect.NewResponse(&pb.AnalyzeResponse{Atoms: []*pb.Atom{
@@ -151,7 +151,7 @@ func (*peer) Analyze(_ context.Context, r *connect.Request[pb.AnalyzeRequest]) (
 
 func (*peer) Search(_ context.Context, r *connect.Request[pb.SearchRequest]) (*connect.Response[pb.SearchResponse], error) {
 	m := r.Msg
-	if m.Index != indexName || !bytes.Equal(m.Epoch, epoch) || m.Text != phrase {
+	if m.Namespace != "main" || m.Index != indexName || !bytes.Equal(m.Epoch, epoch) || m.Text != phrase {
 		return nil, unexpected()
 	}
 	first := &pb.Hit{Id: station.Id, Version: version, ScoreNanos: 863046216}

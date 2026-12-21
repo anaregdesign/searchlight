@@ -51,10 +51,10 @@ def fixture(folder, projection):
     for pool in ("search", "write", "other"):
         for reason in ("overloaded", "working_bytes", "draining"):
             add("rpc_admission_rejections_total", 0, pool=pool, reason=reason)
-    add("blocks_read_total", 80, index="articles")
+    add("blocks_read_total", 80, index="main.articles")
     for op in ("apply", "batch_get", "batch_get_keys"):
-        add("hitch_request_duration_seconds_count", 10, operation=op, outcome="success", index="articles")
-    add("hitch_request_duration_seconds_count", 2, operation="apply", outcome="conflict", index="articles")
+        add("hitch_request_duration_seconds_count", 10, operation=op, outcome="success", index="main.articles")
+    add("hitch_request_duration_seconds_count", 2, operation="apply", outcome="conflict", index="main.articles")
     for name, data in (("environment", env), ("workload", run), ("metrics", metrics)):
         (folder / (name + ".json")).write_text(json.dumps(data), encoding="utf-8")
 

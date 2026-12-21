@@ -3,23 +3,23 @@ package direct
 import (
 	"encoding/hex"
 	"errors"
+	"slices"
 
-	"github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/identity"
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/index"
 )
 
-// Index binds an index name to one dedicated Hitch Keyspace and its caller grants.
+// Index binds an index name to its explicit Namespace and its caller grants.
 // Epoch is optional for serving. A nonempty value must be 16 bytes in lowercase hex.
 type Index struct {
 	Name       string   `json:"name"`
-	Keyspace   string   `json:"keyspace"`
+	Namespace  string   `json:"namespace"`
 	Epoch      string   `json:"epoch"`
 	Fields     []string `json:"fields"`
 	Partitions int      `json:"partitions"`
 	Readers    []string `json:"readers"`
 	Writers    []string `json:"writers"`
-	// MaintenanceEvents requires a dedicated Hitch Topic and Group. It
+	// MaintenanceEvents requires the Namespace maintenance Topic and Group. It
 	// affects notification delivery only and is absent from the manifest.
 	MaintenanceEvents bool `json:"maintenance_events,omitempty"`
 }
@@ -47,23 +47,47 @@ func (r Index) config() (index.Config, error) {
 		}
 		c.Epoch = epoch
 	}
-	if !sdk.ValidKeyspace(r.Keyspace) || !validGrants(r.Readers) || !validGrants(r.Writers) {
+	if !index.ValidNamespace(r.Namespace) || !validGrants(r.Readers) || !validGrants(r.Writers) {
 		return c, index.ErrInvalid
 	}
 	return c, index.ValidateConfig(c)
 }
 
-// ValidateIndexes rejects duplicate names, shared Keyspaces and invalid grants.
+// ValidateIndexes checks logical destinations before any storage call.
 func ValidateIndexes(regs []Index) error {
 	if len(regs) == 0 {
 		return errors.New("at least one index is required")
 	}
-	names, spaces := map[string]bool{}, map[string]bool{}
+	names := map[string]bool{}
+	epochs := map[[2]string]bool{}
 	for _, r := range regs {
-		if _, e := r.config(); e != nil || names[r.Name] || spaces[r.Keyspace] {
-			return errors.New("invalid index definition, duplicate name or shared Keyspace")
+		key := r.qualified()
+		if _, err := r.config(); err != nil || names[key] {
+			return errors.New("invalid registration or duplicate index within Namespace")
 		}
-		names[r.Name], spaces[r.Keyspace] = true, true
+		names[key] = true
+		if r.Epoch != "" {
+			pair := [2]string{r.Namespace, r.Epoch}
+			if epochs[pair] {
+				return errors.New("duplicate epoch within Namespace")
+			}
+			epochs[pair] = true
+		}
 	}
 	return nil
+}
+
+func (r Index) qualified() string { return index.Qualified(r.Namespace, r.Name) }
+
+// Keyspaces returns the sorted, unique reservations of validated registrations.
+func Keyspaces(regs []Index) []string {
+	if ValidateIndexes(regs) != nil {
+		return nil
+	}
+	names := make([]string, len(regs))
+	for i, r := range regs {
+		names[i] = index.Keyspace(r.Namespace)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }

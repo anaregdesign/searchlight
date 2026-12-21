@@ -1,5 +1,11 @@
 # Changes
 
+## Server and Direct SDK v0.8.0, Go client v0.4.0, Protobuf and Node.js SDK v0.2.0
+
+- Start with empty storage. Every registration and request needs a [Namespace](docs/specification.md#namespace). The `main` Namespace derives the Hitch Keyspace `searchlight.main`. Identify each index by its Namespace and local name. Use these client, wire and server versions together.
+- Store each index history under its own four-byte prefix. Rebuild one index in its Namespace with a fresh epoch. Metrics identify indexes as `namespace.name`.
+- Register [maintenance](docs/maintenance.md) with a shared Camp pool. The worker checks each marker in a delivery and acknowledges only after all affected indexes succeed.
+
 ## Direct SDK and Server v0.7.0
 
 - [Enable maintenance notifications](docs/maintenance.md) per index after provisioning Hitch. Existing registrations keep polling. Update all loaders before enabling notifications.

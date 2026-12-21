@@ -48,13 +48,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 func (c Config) ClientCAFile() string { return c.clientCA }
 
 // Keyspaces lists storage reservations for cross-product validation before Open.
-func (c Config) Keyspaces() []string {
-	names := make([]string, len(c.Indexes))
-	for i, idx := range c.Indexes {
-		names[i] = idx.Keyspace
-	}
-	return names
-}
+func (c Config) Keyspaces() []string { return direct.Keyspaces(c.Indexes) }
 
 // Runtime owns the Hitch client lent to the Direct SDK. Do not copy it.
 type Runtime struct {

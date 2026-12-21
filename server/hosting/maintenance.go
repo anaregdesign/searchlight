@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/anaregdesign/camp/workerpool"
 	"github.com/anaregdesign/searchlight/sdks/go/direct"
 	"github.com/anaregdesign/searchlight/server/internal/config"
 	"github.com/anaregdesign/searchlight/server/internal/transport"
@@ -28,6 +29,7 @@ type Maintenance struct {
 	mu     sync.Mutex
 	stop   context.CancelFunc
 	closed bool
+	pool   *workerpool.Pool
 	active sync.WaitGroup
 	close  func()
 }
@@ -56,12 +58,6 @@ func OpenMaintenance(ctx context.Context, cfg MaintenanceConfig) (*Maintenance, 
 func own(worker *direct.Maintenance, release func()) *Maintenance {
 	m := &Maintenance{worker: worker}
 	m.close = sync.OnceFunc(func() {
-		m.mu.Lock()
-		m.closed = true
-		if m.stop != nil {
-			m.stop()
-		}
-		m.mu.Unlock()
 		m.active.Wait()
 		release()
 	})
@@ -70,7 +66,7 @@ func own(worker *direct.Maintenance, release func()) *Maintenance {
 
 func (m *Maintenance) execute(ctx context.Context, run func(context.Context) error) error {
 	m.mu.Lock()
-	if m.closed || m.stop != nil {
+	if m.closed || m.stop != nil || m.pool != nil {
 		m.mu.Unlock()
 		return errors.New("maintenance closed or active")
 	}
@@ -88,6 +84,18 @@ func (m *Maintenance) execute(ctx context.Context, run func(context.Context) err
 	return run(work)
 }
 
+// RegisterWorkers registers the maintenance role on a single-use shared
+// pool. The host drains and joins the pool before closing product resources.
+func (m *Maintenance) RegisterWorkers(pool *workerpool.Pool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.stop != nil || m.pool != nil || pool == nil {
+		return errors.New("maintenance closed, active or missing pool")
+	}
+	m.pool = pool
+	return m.worker.RegisterWorkers(pool, func(error) { log.Print("maintenance interrupted, retrying") })
+}
+
 // Once visits each registered index, stopping on the first error.
 func (m *Maintenance) Once(ctx context.Context) error { return m.execute(ctx, m.worker.Once) }
 
@@ -102,5 +110,23 @@ func (m *Maintenance) RunWorkers(ctx context.Context) error {
 // The hosted configuration has no scrape grants and denies every request.
 func (m *Maintenance) Metrics() http.Handler { return m.worker.Metrics() }
 
-// Close interrupts and joins active work before releasing the client once.
-func (m *Maintenance) Close() error { m.close(); return nil }
+// Close interrupts and joins standalone work and releases the client once.
+// For a shared pool, first drain and join the pool, even on partial startup.
+func (m *Maintenance) Close() error {
+	m.mu.Lock()
+	if m.pool != nil {
+		select {
+		case <-m.pool.Done():
+		default:
+			m.mu.Unlock()
+			return errors.New("drain and join the shared pool before closing maintenance")
+		}
+	}
+	m.closed = true
+	if m.stop != nil {
+		m.stop()
+	}
+	m.mu.Unlock()
+	m.close()
+	return nil
+}

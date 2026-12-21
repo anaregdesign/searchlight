@@ -5,16 +5,16 @@ x-store: &store
   networks: ["${STORE_NET:?}"]
 x-store-env: &store-env
   HITCH_STORE_SEEDS: *seeds
-  HITCH_STORE_KEYSPACE_GRANTS: coordinator/searchlight=articles,coordinator/searchlight=secondary,coordinator/searchlight=rebuilt
+  HITCH_STORE_KEYSPACE_GRANTS: coordinator/searchlight=searchlight.main,coordinator/searchlight=searchlight.preview
   HITCH_STORE_MESSAGING: >-
-    [{"keyspace":"articles","id":"searchlight-maintenance","partitions":1,"publishers":["searchlight"],
+    [{"keyspace":"searchlight.main","id":"searchlight-maintenance","partitions":1,"publishers":["searchlight"],
       "groups":{"searchlight-maintain":["searchlight"]},"retention_bytes":1048576,"retention_millis":3600000},
-     {"keyspace":"secondary","id":"searchlight-maintenance","partitions":1,"publishers":["searchlight"],
+     {"keyspace":"searchlight.preview","id":"searchlight-maintenance","partitions":1,"publishers":["searchlight"],
       "groups":{"searchlight-maintain":["searchlight"]},"retention_bytes":1048576,"retention_millis":3600000}]
   HITCH_STORE_BOOTSTRAP: "true"
   HITCH_CLUSTER_INCARNATION: "${INCARNATION:?}"
   HITCH_STORE_DATA_DIR: /var/lib/hitch
-  HITCH_STORE_SPLITS: articles:02
+  HITCH_STORE_SPLITS: searchlight.main:0000000102
   HITCH_TLS_CA_FILE: /tls/ca.pem
   HITCH_TLS_CERT_FILE: /tls/cert.pem
   HITCH_TLS_KEY_FILE: /tls/key.pem
@@ -26,10 +26,12 @@ x-client-env: &client-env
   SEARCHLIGHT_HITCH_CERT_FILE: /hitch/cert.pem
   SEARCHLIGHT_HITCH_KEY_FILE: /hitch/key.pem
   SEARCHLIGHT_INDEXES: >-
-    [{"name":"articles","keyspace":"${ARTICLE_SPACE:?}","epoch":"${ARTICLE_EPOCH:?}",
+    [{"name":"articles","namespace":"main","epoch":"${ARTICLE_EPOCH:?}",
       "fields":["body","title"],"partitions":${ARTICLE_PARTITIONS:?},
       "writers":["spiffe://searchlight-fixture/writer"],"readers":["spiffe://searchlight-fixture/reader"]},
-     {"name":"secondary","keyspace":"secondary","fields":["body","title"],"partitions":1,
+     {"name":"articles","namespace":"preview","fields":["body","title"],"partitions":1,
+      "writers":["spiffe://searchlight-fixture/writer"],"readers":["spiffe://searchlight-fixture/reader"]},
+     {"name":"secondary","namespace":"main","fields":["body","title"],"partitions":1,
       "writers":["spiffe://searchlight-fixture/writer"],"readers":["spiffe://searchlight-fixture/reader"]}]
 x-client: &client
   image: "${SEARCHLIGHT_TEST_IMAGE:?}"
@@ -96,7 +98,7 @@ services:
       HITCH_TLS_CERT_FILE: /tls/cert.pem
       HITCH_TLS_KEY_FILE: /tls/key.pem
       HITCH_GATEWAY_PRINCIPALS: >-
-        [{"role":"client","id":"searchlight","keyspaces":["articles","secondary","rebuilt"],
+        [{"role":"client","id":"searchlight","keyspaces":["searchlight.main","searchlight.preview"],
           "cert_file":"/coordinator/cert.pem","key_file":"/coordinator/key.pem"}]
   initialize:
     <<: *client

@@ -14,6 +14,7 @@ import (
 	hitch "github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go"
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/api"
+	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/index"
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/store"
 )
 
@@ -40,7 +41,7 @@ type Runtime struct {
 }
 
 func openIndex(ctx context.Context, client *hitch.Client, r Index, initialize bool) (*store.Store, error) {
-	space, err := client.Keyspace(r.Keyspace)
+	space, err := client.Keyspace(index.Keyspace(r.Namespace))
 	if err != nil {
 		return nil, err
 	}
@@ -65,9 +66,9 @@ func bind(ctx context.Context, client *hitch.Client, indexes []Index, initialize
 	for _, r := range indexes {
 		db, err := openIndex(ctx, client, r, initialize)
 		if err != nil {
-			return nil, fmt.Errorf("open index %q: %w", r.Name, err)
+			return nil, fmt.Errorf("open index %q: %w", r.qualified(), err)
 		}
-		bindings[r.Name] = api.Binding{Backend: db, Readers: slices.Clone(r.Readers), Writers: slices.Clone(r.Writers)}
+		bindings[r.qualified()] = api.Binding{Backend: db, Readers: slices.Clone(r.Readers), Writers: slices.Clone(r.Writers)}
 	}
 	return bindings, nil
 }
