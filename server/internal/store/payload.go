@@ -153,11 +153,10 @@ func decodeList(run uint64, b []byte) (postingList, error) {
 	return l, nil
 }
 
-func (l postingList) iter(v *view, p byte) (cursor, error) {
+func (l postingList) cursor(v *view, p byte) cursor {
 	c := v.tree(p, l.run, postings, l.root)
 	c.inline = l.inline
-	err := c.seek("", false)
-	return c, err
+	return c
 }
 
 func (w *treeWriter) finishList(delta int64) ([]byte, error) {

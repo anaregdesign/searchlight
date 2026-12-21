@@ -2,7 +2,7 @@
 
 [Issue #1](https://github.com/anaregdesign/searchlight/issues/1) · [Service](specification.md) · [Storage](storage.md) · [Operations](operations.md) · [Verification](verification.md)
 
-The use column identifies the defining requirements. These terms apply across all four documents and the README. Ordinary English plurals and sentence capitalization are allowed. General verbs, grammar, mathematical operators, tool names and conventional units follow their ordinary meanings unless a requirement narrows them. Exact names in code, examples, external sources and formulas retain their spelling. The identifiers in the tables are contract names. The [Lean model](../formal/Searchlight.lean) covers G25, G43, G56 and G67. Its exact names are listed below. See the [wire schema](../pb/proto/searchlight/v1/searchlight.proto), [Go types](../server/internal/index/types.go) and [Go SDK](../sdk/client.go) for the implementation names.
+The use column identifies the defining requirements. These terms apply across the specifications, guides, change log and README. Ordinary English plurals and sentence capitalization are allowed. General verbs, grammar, mathematical operators, tool names and conventional units follow their ordinary meanings unless a requirement narrows them. Exact names in code, examples, external sources and formulas retain their spelling. The identifiers in the tables are contract names. The [Lean model](../formal/Searchlight.lean) covers parts of G19, G20, G25, G43, G56 and G67. Its exact names are listed below. See the [wire schema](../pb/proto/searchlight/v1/searchlight.proto), [Go types](../server/internal/index/types.go) and [Go SDK](../sdk/client.go) for the implementation names.
 
 ## Ownership and identity
 
@@ -119,7 +119,7 @@ The use column identifies the defining requirements. These terms apply across al
 | G89 | admission | Reserving finite capacity to run an operation. A drain stops new admissions before shutdown. | SL-20 |
 | G90 | readiness | Ability to serve the configured indexes. Liveness checks only whether the process responds. | SL-20 |
 | G91 | CI | Automated checks required for proposed changes and releases. | SL-21 |
-| G92 | release | Coordinated distribution of one verified module and image revision. Chart publication follows separately. | SL-22 |
+| G92 | release | Versioned distribution of a Go module, Server image, chart or recorded set of these artifacts. | SL-22 |
 | G93 | differential trace | Sequence of inputs and observations compared between an independent model and a production path. | SL-21 |
 | G94 | connector | Application process that propagates source changes and reconciles delivery gaps. | SL-01 |
 | G95 | grant | Permission for a principal to exercise a specified role on a named index. | SL-02 |
@@ -134,11 +134,17 @@ The use column identifies the defining requirements. These terms apply across al
 | G104 | atomic | All logical changes become visible together at a single point or none become visible. | SL-04, SL-15 |
 | G105 | cut | Fixed observation boundary of a Hitch backup. It gives no external source progress guarantee. | SL-18 |
 | G106 | source checkpoint | Position through which every relevant source change is known to be reflected in the restored state or superseded there. | SL-18 |
+| G107 | subproject | Separately versioned Go module or deployment chart within this repository. | SL-19, SL-22 |
+| G108 | histogram | Cumulative observation counts at fixed upper bounds, with a sum and total count. Durations use seconds. | SL-20 |
+| G109 | scrape | Collection of one process's metrics by Prometheus over authenticated HTTPS. | SL-20 |
+| G110 | candidate | Document ID with a live query posting presented for scoring before positional and cursor checks. | SL-09, SL-20 |
+| G111 | boundary | Cut between scalar values determined by the grapheme or word rules of SL-06, including the ends of a span. | SL-06 |
+| G112 | phase | Measured step within one attempt. Elapsed time includes any nested calls. | SL-20 |
 
 ### Exact spellings and scopes
 
 - The RPC identifiers `DescribeIndex`, `Write`, `Get`, `Analyze` and `Search` have the exact input and output meanings in SL-02. Qualified Hitch Get reads a logical key. Status codes and `CommitOutcomeUnknown` are literal outcomes defined at their rejection or uncertainty conditions. Stage labels `building`, `sealed`, `published` and `retired` name the transitions of SL-15 and SL-17.
-- The Lean type `Entry` uses `full` and `removal` for G25 and G43. `emit`, `postings` and `resolve` model the publication-ordered list and its interpretation. `delta` and `net` track G56. [Verification](verification.md) maps the four theorem names to G56 and G67. Lean local variables retain their source spelling.
+- The Lean type `Entry` uses `full` and `removal` for G25 and G43. `emit`, `postings` and `resolve` model the publication-ordered list and its interpretation. `delta` and `net` track G56. [Verification](verification.md) lists the storage and boundary theorems with their scopes. Lean local variables retain their source spelling.
 - `K`, `L`, `V`, `esc`, `len`, `zeros` and `BE32`/`BE64` are storage formula names in SL-11–SL-12. `P` counts partitions. Lowercase `p` is the partition byte in keys. `observed` and `changed` count partitions in SL-15. Ranges include equality except for explicit strict inequalities and half-open key intervals. KiB means 1,024 bytes and MiB means 1,048,576 bytes.
 - Requirement IDs, test inputs, original multilingual strings, Unicode property names, file paths, commands, configuration, versions, protocol identifiers and external product names retain their exact spellings. Use **document ID** for the public key and **version** for caller ordering. Avoid “document key” and “revision” for that ordering. Use **partition** for Searchlight placement and **shard** for Hitch placement.
 

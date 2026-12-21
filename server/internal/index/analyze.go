@@ -3,9 +3,6 @@ package index
 import (
 	"sort"
 	"unicode/utf8"
-
-	"github.com/clipperhouse/uax29/v2/graphemes"
-	"github.com/clipperhouse/uax29/v2/words"
 )
 
 const (
@@ -52,10 +49,9 @@ func units(text string, limit int) ([]unit, error) {
 		return nil
 	}
 	flushWords := func(span string) error {
-		it := words.FromString(span)
-		for it.Next() {
-			if firstLetterNumber(it.Value()) != 0 {
-				if err := appendUnit(unit{text: it.Value()}); err != nil {
+		for _, word := range words(span) {
+			if firstLetterNumber(word) != 0 {
+				if err := appendUnit(unit{text: word}); err != nil {
 					return err
 				}
 			}
@@ -63,19 +59,18 @@ func units(text string, limit int) ([]unit, error) {
 		return nil
 	}
 	start := 0
-	g := graphemes.FromString(text)
-	for g.Next() {
-		if !contains(segmented, firstLetterNumber(g.Value())) {
+	for offset, cluster := range graphemes(text) {
+		if !contains(segmented, firstLetterNumber(cluster)) {
 			continue
 		}
-		if err := flushWords(text[start:g.Start()]); err != nil {
+		if err := flushWords(text[start:offset]); err != nil {
 			return nil, err
 		}
-		continued := start > 0 && start == g.Start()
-		if err := appendUnit(unit{g.Value(), true, continued}); err != nil {
+		continued := start > 0 && start == offset
+		if err := appendUnit(unit{cluster, true, continued}); err != nil {
 			return nil, err
 		}
-		start = g.End()
+		start = offset + len(cluster)
 	}
 	if err := flushWords(text[start:]); err != nil {
 		return nil, err

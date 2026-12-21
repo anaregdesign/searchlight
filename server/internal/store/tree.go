@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"math"
+	"slices"
 
 	"github.com/anaregdesign/searchlight/server/internal/index"
 )
@@ -119,13 +120,22 @@ func (w *treeWriter) finish() (ref, error) {
 	return w.emit(len(w.levels) - 1)
 }
 
+const (
+	// Charge retained bytes rather than assuming every list is a 64 KiB
+	// block. The separate entry cap bounds map and eviction metadata.
+	cacheBudget  = 8 << 20
+	cacheEntries = 4096
+)
+
 // view lives only for one attempt. A block cursor retains its next key
 // and byte offsets. It never pins the underlying storage between calls.
 type view struct {
-	s     *Store
-	ctx   context.Context
-	cache map[location]*list.Element
-	lru   list.List
+	s            *Store
+	ctx          context.Context
+	cache        map[location]*list.Element
+	lru          list.List
+	used         int64
+	hits, misses uint64
 }
 
 type location struct {
@@ -137,10 +147,22 @@ type page struct {
 	at          location
 	body        []byte
 	first, last string
+	charge      int64
 }
 
 func (s *Store) view(ctx context.Context) *view {
 	return &view{s: s, ctx: ctx, cache: make(map[location]*list.Element)}
+}
+
+// release closes this attempt's cache, including after an early restart.
+// Collect demand hits and misses locally to avoid contention per posting.
+func (v *view) release() {
+	v.s.stats.cacheBytes.Add(-v.used)
+	v.s.stats.cacheHits.Add(v.hits)
+	v.s.stats.cacheMisses.Add(v.misses)
+	v.used, v.hits, v.misses = 0, 0, 0
+	v.cache = nil
+	v.lru.Init()
 }
 
 func (v *view) missing(at location) error {
@@ -180,12 +202,17 @@ func (v *view) fetch(locations []location) error {
 			if v.cache[at] != nil {
 				continue
 			}
-			if v.lru.Len() >= 128 { // <= 8 MiB of encoded data
+			delta := p.charge
+			for v.lru.Len() >= cacheEntries || v.used+delta > cacheBudget {
 				old := v.lru.Back()
-				delete(v.cache, old.Value.(*page).at)
+				evicted := old.Value.(*page)
+				delta -= evicted.charge
+				delete(v.cache, evicted.at)
 				v.lru.Remove(old)
 			}
 			v.cache[at] = v.lru.PushFront(p)
+			v.used += delta
+			v.s.stats.cacheBytes.Add(delta)
 		}
 	}
 	return nil
@@ -196,9 +223,11 @@ func (v *view) page(at location) (*page, error) {
 		return nil, e
 	}
 	if el := v.cache[at]; el != nil {
+		v.hits++
 		v.lru.MoveToFront(el)
 		return el.Value.(*page), nil
 	}
+	v.misses++
 	if e := v.fetch([]location{at}); e != nil {
 		return nil, e
 	}
@@ -229,6 +258,10 @@ func decodePage(at location, data []byte) (*page, error) {
 	if len(data) > maxBlock || len(data) < 18 || data[0] != format || !bytes.Equal(data[1:16], at.ptr.key(at.p, at.run)) || sha256.Sum256(data) != at.ptr.digest {
 		return nil, corrupt
 	}
+	// Never retain a larger transport backing buffer for a small page.
+	if cap(data) > maxBlock {
+		data = bytes.Clone(data)
+	}
 	d := decoder{b: data[16:]}
 	count := d.count(maxBlock / 4)
 	p := &page{at: at, body: d.data(maxBlock)}
@@ -258,6 +291,8 @@ func decodePage(at location, data []byte) (*page, error) {
 	if !d.done() {
 		return nil, corrupt
 	}
+	// Include boundary strings and an allowance for the page, LRU and map.
+	p.charge = int64(cap(data) + len(p.first) + len(p.last) + 256)
 	return p, nil
 }
 
@@ -406,6 +441,29 @@ func (c *cursor) lookup(k string) ([]byte, error) {
 // streams ordered oldest to newest. Collapse duplicates to the newest entry
 // before advancing any member.
 type streams []cursor
+
+// startStreams opens groups in order. Seek each group before fetching the
+// next so a large query cannot evict all of its roots before using them.
+func (v *view) startStreams(ss streams) error {
+	for chunk := range slices.Chunk(ss, maxGroup) {
+		var roots []location
+		for i := range chunk {
+			c := &chunk[i]
+			if c.root.kind != 0 {
+				roots = append(roots, location{c.p, c.run, c.root})
+			}
+		}
+		if err := v.fetch(roots); err != nil {
+			return err
+		}
+		for i := range chunk {
+			if err := chunk[i].seek("", false); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 func (ss streams) first() string {
 	var k string

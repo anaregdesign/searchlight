@@ -29,23 +29,28 @@ type change struct {
 }
 
 func (s *Store) Write(ctx context.Context, docs []index.Document) error {
-	if e := index.ValidateBatch(s.cfg, docs); e != nil {
+	var ps []byte
+	if e := s.metrics.phase("write_analysis", func() error {
+		if e := index.ValidateBatch(s.cfg, docs); e != nil {
+			return e
+		}
+		for _, doc := range docs {
+			if e := ctx.Err(); e != nil {
+				return e
+			}
+			if _, _, e := index.Index(s.cfg.Fields, doc); e != nil {
+				return e
+			}
+			p := partition(doc.ID, s.cfg.Partitions)
+			if !slices.Contains(ps, p) {
+				ps = append(ps, p)
+			}
+		}
+		slices.Sort(ps)
+		return nil
+	}); e != nil {
 		return e
 	}
-	var ps []byte
-	for _, doc := range docs {
-		if e := ctx.Err(); e != nil {
-			return e
-		}
-		if _, _, e := index.Index(s.cfg.Fields, doc); e != nil {
-			return e
-		}
-		p := partition(doc.ID, s.cfg.Partitions)
-		if !slices.Contains(ps, p) {
-			ps = append(ps, p)
-		}
-	}
-	slices.Sort(ps)
 	for range 3 {
 		e := s.view(ctx).write(ps, docs)
 		// A lost private staging response cannot be a lost publication.
@@ -61,6 +66,7 @@ func (s *Store) Write(ctx context.Context, docs []index.Document) error {
 }
 
 func (v *view) write(ps []byte, docs []index.Document) error {
+	defer v.release()
 	hs, e := v.s.heads(v.ctx, ps)
 	if e != nil {
 		return e
@@ -105,19 +111,21 @@ func (v *view) write(ps []byte, docs []index.Document) error {
 		if e != nil {
 			return e
 		}
-		if e = b.buildWrite(&h, changes[h.p]); e != nil {
+		if e = v.s.metrics.phase("write_build", func() error { return b.buildWrite(&h, changes[h.p]) }); e != nil {
 			return e
 		}
 		if err := b.publish(&a, h); err != nil {
 			return err
 		}
 	}
-	_, e = v.s.apply(v.ctx, &a)
-	if errors.Is(e, sdk.ErrUnknownCommit) || errors.Is(e, context.Canceled) || errors.Is(e, context.DeadlineExceeded) {
-		v.s.stats.uncertain.Add(1)
-		return errors.Join(index.ErrUnknown, e)
-	}
-	return e
+	return v.s.metrics.phase("publish", func() error {
+		_, e := v.s.apply(v.ctx, &a)
+		if errors.Is(e, sdk.ErrUnknownCommit) || errors.Is(e, context.Canceled) || errors.Is(e, context.DeadlineExceeded) {
+			v.s.stats.uncertain.Add(1)
+			return errors.Join(index.ErrUnknown, e)
+		}
+		return e
+	})
 }
 
 // Keep at most one compact encoded row per changed (term, ID).

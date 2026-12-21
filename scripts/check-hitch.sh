@@ -10,14 +10,16 @@ if [[ $1 != direct && $1 != gateway ]] || (( $# > 2 )) || [[ $# == 2 && $2 != --
     exit 2
 fi
 cd -- "$(dirname -- "$0")/.."
+export GOWORK="$PWD/go.work"
 work=$(mktemp -d "${TMPDIR:-/tmp}/searchlight-compose.XXXXXXXX")
 work=$(cd "$work" && pwd -P)
 project="searchlight-$(openssl rand -hex 8)"
 export SEARCHLIGHT_HITCH_MODE=$1 SEARCHLIGHT_TEST_DIR="$work/pki"
 export INCARNATION="$(openssl rand -hex 16)"
+export ARTICLE_SPACE=articles ARTICLE_PARTITIONS=2 ARTICLE_EPOCH="$(openssl rand -hex 16)"
 local_image="$project:integration"
 export SEARCHLIGHT_TEST_IMAGE=${SEARCHLIGHT_TEST_IMAGE:-$local_image}
-unset SEARCHLIGHT_HITCH_SEEDS SEARCHLIGHT_HITCH_ENDPOINT SEARCHLIGHT_TEST_RESTART COMPOSE_PROFILES
+unset SEARCHLIGHT_HITCH_SEEDS SEARCHLIGHT_HITCH_ENDPOINT SEARCHLIGHT_TEST_RESTART COMPOSE_PROFILES PROMETHEUS_REPOSITORY
 infrastructure=(store-1 store-2 store-3)
 if [[ $1 == gateway ]]; then
     export STORE_NET=stores HITCH_IDENTITY=client SEARCHLIGHT_HITCH_ENDPOINT=https://gateway:8443
@@ -54,6 +56,14 @@ if [[ $SEARCHLIGHT_TEST_IMAGE == "$local_image" ]]; then
     docker build --tag "$local_image" .
 fi
 deploy/test-pki.sh "$SEARCHLIGHT_TEST_DIR"
+if ! compose pull --policy missing prometheus; then
+    # Try the other official registry with exactly the same pinned digest.
+    export PROMETHEUS_REPOSITORY=prom/prometheus
+    compose pull --policy missing prometheus
+fi
+compose run --rm --no-deps --entrypoint /bin/promtool \
+    --volume "$PWD/deploy/helm/searchlight-hitch/prometheus.yaml:/chart-prometheus.yaml:ro" \
+    prometheus check config /chart-prometheus.yaml
 compose up --detach "${infrastructure[@]}"
 if [[ $1 == gateway ]]; then
     docker network inspect "${project}_stores" | jq -e '
@@ -71,7 +81,7 @@ for ((i=0; ; i++)); do
     sleep 1
 done
 compose run --rm --no-deps initialize
-compose up --detach server peer maintenance
+compose up --detach server peer maintenance prometheus
 if [[ $1 == gateway ]]; then
     docker inspect $(compose ps -q server peer maintenance) | jq -e --arg net "${project}_edge" '
         length == 3 and all(.[]; (.NetworkSettings.Networks | keys) == [$net] and
@@ -100,17 +110,58 @@ wait_servers() {
     test -n "$(compose ps --status running -q maintenance)"
 }
 wait_servers
+prometheus="http://$(compose port prometheus 9090)"
+wait_samples() {
+    local query=$1 expected=$2 reply i
+    for ((i=0; i<30; i++)); do
+        if reply=$(curl --disable --silent --fail --noproxy '*' --max-time 3 \
+            --get --data-urlencode "query=$query" "$prometheus/api/v1/query") &&
+            jq -e --arg expected "$expected" '
+                .status == "success" and .data.resultType == "vector" and
+                ([.data.result[] | select((.value[1] | tonumber) > 0) | .metric.instance]
+                  | sort | join(",")) == $expected' <<< "$reply" > /dev/null; then
+            printf 'Verified %s on %s\n' "$query" "$expected"
+            return
+        fi
+        sleep 1
+    done
+    echo "No positive Prometheus samples for $query on $expected, got $reply" >&2
+    return 1
+}
+targets=maintenance:8080,peer:8080,server:8080
+wait_samples 'up{job="searchlight"}' "$targets"
 if [[ ${2:-} == --serve ]]; then
-    printf 'Searchlight %s\nWriter credentials %s/writer\nStop with Ctrl+C.\n' \
-        "$SEARCHLIGHT_TEST_URL" "$SEARCHLIGHT_TEST_DIR"
-    compose logs --follow server peer maintenance
+    printf 'Searchlight %s\nWriter credentials %s/writer\nPrometheus %s\nStop with Ctrl+C.\n' \
+        "$SEARCHLIGHT_TEST_URL" "$SEARCHLIGHT_TEST_DIR" "$prometheus"
+    compose logs --follow server peer maintenance prometheus
     exit
 fi
 
-go test -count=1 -v -run '^TestIntegration' ./sdk
+go test -count=1 -v -run '^TestIntegration$' ./sdk
+wait_samples 'sum by (instance) (searchlight_rpc_duration_seconds_count{job="searchlight",operation="search",outcome="success"})' 'peer:8080,server:8080'
+wait_samples 'sum by (instance) (searchlight_hitch_request_duration_seconds_count{job="searchlight"})' "$targets"
+wait_samples 'sum by (instance) (searchlight_maintenance_duration_seconds_count{job="searchlight",component="maintenance"})' 'maintenance:8080'
 compose restart --timeout 20 server peer
 wait_servers
-SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration' ./sdk
+SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration$' ./sdk
+# Fence every writer before building a new history. A retry must recognize
+# the exact existing copy, including tombstones, before it writes anything.
+compose stop --timeout 20 server peer maintenance
+registration() {
+    compose config --format json | jq -cer '.services.initialize.environment.SEARCHLIGHT_INDEXES | fromjson | .[0]'
+}
+source_index=$(registration)
+export ARTICLE_SPACE=rebuilt ARTICLE_PARTITIONS=4 ARTICLE_EPOCH="$(openssl rand -hex 16)"
+destination_index=$(registration)
+for attempt in first resume; do
+    echo "Testing offline rebuild ($attempt)"
+    compose run --rm --no-deps --entrypoint /usr/local/bin/searchlight-rebuild \
+        --env "SEARCHLIGHT_REBUILD_SOURCE=$source_index" \
+        --env "SEARCHLIGHT_INDEXES=[$destination_index]" initialize
+done
+compose up --detach --force-recreate server peer maintenance
+wait_servers
+SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration$' ./sdk
 compose stop --timeout 5 store-1 store-2 store-3
 wait_status "$SEARCHLIGHT_TEST_URL/readyz" 503
 wait_status "$SEARCHLIGHT_TEST_URL/livez" 204

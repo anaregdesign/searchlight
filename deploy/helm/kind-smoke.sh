@@ -7,6 +7,7 @@ if (( $# > 1 )); then
     exit 2
 fi
 cd -- "$(dirname -- "$0")/../.."
+export GOWORK="$PWD/go.work"
 work=$(mktemp -d "${TMPDIR:-/tmp}/searchlight-kind.XXXXXXXX")
 export KUBECONFIG="$work/kubeconfig" KIND_EXPERIMENTAL_PROVIDER=docker
 unset HELM_KUBEAPISERVER HELM_KUBECONTEXT HELM_KUBETOKEN SEARCHLIGHT_TEST_RESTART

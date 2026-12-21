@@ -10,6 +10,8 @@ This record starts from [cba435f](https://github.com/anaregdesign/searchlight/co
 
 | Requirement | Theorem | Scope and assumptions |
 | --- | --- | --- |
+| SL-06 | `Searchlight.Boundary.consonantJoin`, `pictographSpec`, `regionalPairing` | On the model alphabet, GB9c requires a consonant and intervening linker, GB11 recognizes a pictograph with extensions and a joiner, and GB12–13 join precisely after an odd run of regional indicators |
+| SL-06 | `Searchlight.Boundary.joinMark`, `ignoreMarks`, `punctuation` | On the word alphabet, ignored marks attach and preserve adjacent decisions. Both sides of the modeled punctuation join exactly when the outer classes agree |
 | SL-14 | `Searchlight.frequency` | For one term and document ID, the initial membership bit plus the sum of signed deltas equals the final bit for every finite Boolean history, including an empty history |
 | SL-14 | `Searchlight.membership` | Folding the emitted full postings and removals in publication order yields that same final membership |
 | SL-11, SL-15 | `Searchlight.stagingBudget` | For at most 48 blocks, two operations per block and two for the stage fit within 98 and hence 128 |
@@ -22,7 +24,7 @@ lake env leanchecker Searchlight
 lake env lean -DwarningAsError=true Verify.lean
 ```
 
-The build, kernel replay and audit passed. The audit inspected 13 theorem declarations including generated ones. The four named theorems use only subsets of `propext`, `Classical.choice` and `Quot.sound`. Four isolated mutations broke their respective proofs. They set the deletion delta to zero, dropped a removal, allowed 64 blocks or allowed 17 partitions. The audit also rejected two changes independently, replacing a required theorem with a definition and adding an unused axiom.
+The build, kernel replay and audit passed for ten named theorems. The audit checks all declarations, allowing only `propext`, `Classical.choice` and `Quot.sound`. Nine isolated mutations to deletion, posting emission, operation limits and boundary rules broke their respective proofs. The audit also rejected replacing a required theorem with a definition and adding an unused axiom.
 
 **Tested** with Go 1.26.11 and the following independent calculations. Recalculation of the four scores in SL-09 with 80-digit decimal logarithms and rational weights gave the listed integers. For example the first two weights are `88/73` and `1`. The row-size arithmetic in SL-11 follows the linked source layouts. [TestIntegration](../sdk/integration_test.go) also checks these exact scores through the SDK.
 
@@ -33,9 +35,13 @@ The build, kernel replay and audit passed. The audit inspected 13 theorem declar
 | SL-11–SL-18 | [Storage tests](../server/internal/store/store_test.go) and [fault injection](../server/internal/store/fault_test.go) exercise packed reads, merge, contention, interrupted writes, reclamation and reopen through a simulated Keyspace. The live suite also writes a 1,000-term document and tests cross-shard publication |
 | SL-19–SL-22 | [Compose and kind](../deploy/README.md) cover fresh initialization, Store unavailability, Gateway isolation and reinstall with retained volumes. Release jobs verify the actual published artifacts separately |
 
-Run `go test -race -count=1 ./...` and `scripts/check-differential.sh` from the root. The [Lean trace generator](../formal/Differential.lean) enumerates all 625 length-four histories over five possible changes to one ID. [TestLeanHistory](../server/internal/store/differential_test.go) drives production Write, Get, Search and merge against a simulated Keyspace. It compares 2,500 transitions with Lean membership and document frequencies. Replay and conflicting versions bring the total to 9,375 Write attempts. The 1,250 merges, score and version checks are additional regression assertions. Missing, reordered or duplicated rows fail the comparison.
+Run `go test -race -count=1 ./pb/... ./sdk/... ./server/...` and `scripts/check-differential.sh` from the root. The [Lean trace generator](../formal/Differential.lean) enumerates all 625 length-four histories over five possible changes to one ID. [TestLeanHistory](../server/internal/store/differential_test.go) drives production Write, Get, Search and merge against a simulated Keyspace. It compares 2,500 transitions with Lean membership and document frequencies. Replay and conflicting versions bring the total to 9,375 Write attempts. The 1,250 merges, score and version checks are additional regression assertions. Missing, reordered or duplicated rows fail the comparison.
 
-`formal/check-negative.sh` exercises the six deliberate proof and audit defects. `python3 formal/check-contracts.py --test` checks the requirement matrix and shared glossary, including negative examples. Use `--inventory` to review occurrences. The reviewed vocabulary lists general prose, identifier components and fixed literals, including example inputs. Register new contract terms with their own definitions and locations before updating the list.
+[Boundary traces](../formal/UnicodeDifferential.lean) enumerate every string of lengths one through four on seven grapheme classes and eight word classes, plus 80 longer cases. [TestLeanBoundaries](../server/internal/index/boundary_differential_test.go) independently enumerates the inputs and compares every scalar offset with the Go iterators on the raw strings. It checks 2,848 grapheme cases and 4,712 word cases. These are distinct from the official Unicode vectors. The model assumes the class assignments of the chosen representatives. It omits rules outside those alphabets.
+
+[The cache test](../server/internal/store/cache_test.go) writes five batches containing the same 32 documents and 32 terms, then searches all terms. Five grouped block calls fetch 165 blocks in the simulated Keyspace. This is a logical call count. [Recovery tests](../server/internal/app/run_test.go) include partial copies and unsafe destinations. The Compose suite also reopens a copy with a changed partition count and queries [Prometheus](metrics.md) over a real scrape.
+
+`formal/check-negative.sh` exercises the eleven deliberate proof and audit defects. `python3 formal/check-contracts.py --test` checks the requirement matrix and shared glossary, including negative examples. Use `--inventory` to review occurrences. The reviewed vocabulary lists general prose, identifier components and fixed literals, including example inputs. Register new contract terms with their own definitions and locations before updating the list.
 
 Two additional finite checks used temporary independent calculations.
 
@@ -44,7 +50,7 @@ Two additional finite checks used temporary independent calculations.
 
 **Assumed** for SL-01–SL-05 and SL-11–SL-20 are trusted service identities, an exclusive Keyspace, correct source versions, fresh epochs, intact immutable references and the public Hitch v0.19.0 read and commit contracts. Check the selected [SDK implementation](https://github.com/anaregdesign/hitch/blob/v0.19.0/sdk/internal/kv/read.go#L33-L89) when changing pins. Safe progress needs a reachable quorum, fair scheduling, bounded contention and time and disk capacity for a merge. Safety must survive a worker stopping between any two calls.
 
-**Unverified** are physical power-loss recovery, long-duration operation, source-specific synchronization, multi-host capacity and relevance on customer corpora. The model has no text, encoded bytes, concurrency, disk, networking or service implementation. Its Boolean history assumes the right old and new states in publication order. It cannot prove the analyzer, numeric ranking, multi-ID statistics, stage protocol or recovery. No cumulative verification level or production capacity is claimed.
+**Unverified** are physical power-loss recovery, long-duration operation, source-specific synchronization, multi-host capacity and relevance on customer corpora. The storage model has no text, encoded bytes, concurrency, disk, networking or service implementation. Its Boolean history assumes the right old and new states in publication order. It cannot prove the analyzer, numeric ranking, multi-ID statistics, stage protocol or recovery. No cumulative verification level or production capacity is claimed.
 
 ## Acceptance matrix
 
@@ -73,7 +79,7 @@ Read a semantically valid input as having the right identity, grants, epoch and 
 | SL-19 | Direct and Gateway return identical results with separate grants and no local persistent volume | Unknown identities, invalid startup configuration and a Gateway deployment requiring Store access fail checks |
 | SL-20 | During a Hitch outage liveness stays 204 and readiness becomes 503. After drain all reservations are released | Saturate Search and verify bounded rejection, continued maintenance and no sensitive log fields |
 | SL-21 | Run a clean build, bindings comparison, proof audit, differential and integration checks at one commit | An obsolete binding, a hidden assumption or a missing trace fails the relevant job |
-| SL-22 | Install the exact module tag and test the published image by digest on a fresh fixture | Stop on wrong commit, missing architecture, incompatible format or failed chart upgrade |
+| SL-22 | Install each exact module tag and test the published image by digest on a fresh fixture | Stop on wrong commit, missing architecture, incompatible format or failed chart upgrade |
 
 ## Planned verification by risk
 

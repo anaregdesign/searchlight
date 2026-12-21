@@ -67,14 +67,18 @@ spec:
             {{- include "searchlight.hitchEnv" . | nindent 12 }}
             {{- if $server }}
             - {name: SEARCHLIGHT_LISTEN_ADDR, value: "0.0.0.0:8080"}
+            - {name: SEARCHLIGHT_CURSOR_KEY_FILE, value: /cursor/cursor-key}
+            {{- else }}
+            - {name: SEARCHLIGHT_METRICS_LISTEN_ADDR, value: "0.0.0.0:8080"}
+            {{- end }}
             - {name: SEARCHLIGHT_TLS_CERT_FILE, value: /tls/server/cert.pem}
             - {name: SEARCHLIGHT_TLS_KEY_FILE, value: /tls/server/key.pem}
             - {name: SEARCHLIGHT_TLS_CLIENT_CA_FILE, value: /tls/server/ca.pem}
-            - {name: SEARCHLIGHT_CURSOR_KEY_FILE, value: /cursor/cursor-key}
             - name: SEARCHLIGHT_TLS_METRICS_CLIENT_URIS
               value: {{ .Values.server.metricsClientURIs | toJson | replace "$" "$$" | quote }}
           ports:
             - {name: https, containerPort: 8080}
+          {{- if $server }}
           startupProbe:
             httpGet: {scheme: HTTPS, path: /livez, port: https}
             periodSeconds: 3
@@ -88,11 +92,11 @@ spec:
             httpGet: {scheme: HTTPS, path: /livez, port: https}
             periodSeconds: 10
             timeoutSeconds: 3
-            {{- end }}
+          {{- end }}
           volumeMounts:
             - {name: hitch, mountPath: /tls/hitch, readOnly: true}
-            {{- if $server }}
             - {name: server, mountPath: /tls/server, readOnly: true}
+            {{- if $server }}
             - {name: cursor, mountPath: /cursor, readOnly: true}
             {{- end }}
       volumes:
@@ -100,11 +104,11 @@ spec:
           secret:
             secretName: {{ .Release.Name }}-{{ include "searchlight.identity" . }}-tls
             defaultMode: 0440
-        {{- if $server }}
         - name: server
           secret:
             secretName: {{ .Release.Name }}-server-tls
             defaultMode: 0440
+        {{- if $server }}
         - name: cursor
           secret:
             secretName: {{ .Release.Name }}-cursor

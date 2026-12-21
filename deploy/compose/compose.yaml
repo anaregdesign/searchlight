@@ -5,7 +5,7 @@ x-store: &store
   networks: ["${STORE_NET:?}"]
 x-store-env: &store-env
   HITCH_STORE_SEEDS: *seeds
-  HITCH_STORE_KEYSPACE_GRANTS: coordinator/searchlight=articles,coordinator/searchlight=secondary
+  HITCH_STORE_KEYSPACE_GRANTS: coordinator/searchlight=articles,coordinator/searchlight=secondary,coordinator/searchlight=rebuilt
   HITCH_STORE_BOOTSTRAP: "true"
   HITCH_CLUSTER_INCARNATION: "${INCARNATION:?}"
   HITCH_STORE_DATA_DIR: /var/lib/hitch
@@ -21,7 +21,8 @@ x-client-env: &client-env
   SEARCHLIGHT_HITCH_CERT_FILE: /hitch/cert.pem
   SEARCHLIGHT_HITCH_KEY_FILE: /hitch/key.pem
   SEARCHLIGHT_INDEXES: >-
-    [{"name":"articles","keyspace":"articles","fields":["body","title"],"partitions":2,
+    [{"name":"articles","keyspace":"${ARTICLE_SPACE:?}","epoch":"${ARTICLE_EPOCH:?}",
+      "fields":["body","title"],"partitions":${ARTICLE_PARTITIONS:?},
       "writers":["spiffe://searchlight-fixture/writer"],"readers":["spiffe://searchlight-fixture/reader"]},
      {"name":"secondary","keyspace":"secondary","fields":["body","title"],"partitions":1,
       "writers":["spiffe://searchlight-fixture/writer"],"readers":["spiffe://searchlight-fixture/reader"]}]
@@ -32,20 +33,21 @@ x-client: &client
   environment: *client-env
   volumes:
     - &identity "${SEARCHLIGHT_TEST_DIR:?}/${HITCH_IDENTITY:?}:/hitch:ro"
+x-metrics-env: &metrics-env
+  SEARCHLIGHT_TLS_CERT_FILE: /tls/cert.pem
+  SEARCHLIGHT_TLS_KEY_FILE: /tls/key.pem
+  SEARCHLIGHT_TLS_CLIENT_CA_FILE: /tls/ca.pem
+  SEARCHLIGHT_TLS_METRICS_CLIENT_URIS: '["spiffe://searchlight-fixture/metrics"]'
 x-server: &server
   <<: *client
   ports: ["127.0.0.1::8080"]
   volumes:
     - *identity
-    - "${SEARCHLIGHT_TEST_DIR:?}/server:/tls:ro"
+    - &server-tls "${SEARCHLIGHT_TEST_DIR:?}/server:/tls:ro"
     - "${SEARCHLIGHT_TEST_DIR:?}/cursor-key:/cursor-key:ro"
   environment:
-    <<: *client-env
+    <<: [*client-env, *metrics-env]
     SEARCHLIGHT_LISTEN_ADDR: "0.0.0.0:8080"
-    SEARCHLIGHT_TLS_CERT_FILE: /tls/cert.pem
-    SEARCHLIGHT_TLS_KEY_FILE: /tls/key.pem
-    SEARCHLIGHT_TLS_CLIENT_CA_FILE: /tls/ca.pem
-    SEARCHLIGHT_TLS_METRICS_CLIENT_URIS: '["spiffe://searchlight-fixture/metrics"]'
     SEARCHLIGHT_CURSOR_KEY_FILE: /cursor-key
 
 services:
@@ -89,7 +91,7 @@ services:
       HITCH_TLS_CERT_FILE: /tls/cert.pem
       HITCH_TLS_KEY_FILE: /tls/key.pem
       HITCH_GATEWAY_PRINCIPALS: >-
-        [{"role":"client","id":"searchlight","keyspaces":["articles","secondary"],
+        [{"role":"client","id":"searchlight","keyspaces":["articles","secondary","rebuilt"],
           "cert_file":"/coordinator/cert.pem","key_file":"/coordinator/key.pem"}]
   initialize:
     <<: *client
@@ -97,8 +99,29 @@ services:
   maintenance:
     <<: *client
     entrypoint: ["/usr/local/bin/searchlight-maintain"]
+    environment:
+      <<: [*client-env, *metrics-env]
+      SEARCHLIGHT_METRICS_LISTEN_ADDR: "0.0.0.0:8080"
+    volumes:
+      - *identity
+      - *server-tls
   server: *server
   peer: *server
+  prometheus:
+    # Prometheus v3.5.0. Quay and Docker Hub publish the same multi-platform digest.
+    image: ${PROMETHEUS_REPOSITORY:-quay.io/prometheus/prometheus}@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    networks: [edge]
+    ports: ["127.0.0.1::9090"]
+    read_only: true
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=1h
+      - --storage.tsdb.retention.size=128MB
+    volumes:
+      - /prometheus
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - "${SEARCHLIGHT_TEST_DIR:?}/metrics:/etc/prometheus/searchlight:ro"
 
 networks:
   edge:

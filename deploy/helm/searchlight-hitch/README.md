@@ -37,3 +37,7 @@ helm install searchlight oci://ghcr.io/anaregdesign/charts/searchlight-hitch \
 Use `initialize=true` only for new data. The Job runs on installation and verifies each existing manifest on retry. A failed Job may have initialized some Keyspaces. Inspect those manifests before retrying. Set `initialize=false` when reconnecting to an existing deployment. For a local source checkout, override `server.image` with a verified digest. Published packages include the digest.
 
 Review format, ranking, analyzer and field compatibility before any upgrade. Run `helm upgrade` with the reviewed values and wait for readiness. The chart does not initialize new indexes during an upgrade. Store updates use `OnDelete` so an operator can replace one voter at a time, waiting for quorum health and catch-up before proceeding to the next. Uninstall keeps PVCs. Retain the original incarnation and storage credentials with them. A restore or incompatible change needs a fenced rebuild under a fresh epoch as specified in [the storage contract](https://github.com/anaregdesign/searchlight/blob/main/docs/storage.md).
+
+## Prometheus
+
+Use the [scrape configuration](prometheus.yaml) with your Prometheus deployment. Adjust the release, namespace and cluster domain. Mount a dedicated client identity with an exact URI grant. The Server and maintenance worker serve `/metrics` on HTTPS port 8080 using the Server TLS Secret. Only the Server mounts the cursor key. See the [measurement guide](../../../docs/metrics.md).

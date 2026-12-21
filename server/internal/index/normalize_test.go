@@ -8,9 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/clipperhouse/uax29/v2/graphemes"
-	"github.com/clipperhouse/uax29/v2/words"
 )
 
 func vectors(t *testing.T, name string, check func(string)) {
@@ -63,11 +60,6 @@ func TestNFKC(t *testing.T) {
 	})
 }
 
-type breaks interface {
-	Next() bool
-	Value() string
-}
-
 func TestBoundaries(t *testing.T) {
 	for _, name := range []string{"GraphemeBreakTest", "WordBreakTest"} {
 		t.Run(name, func(t *testing.T) {
@@ -87,14 +79,12 @@ func TestBoundaries(t *testing.T) {
 					}
 				}
 				input := strings.Join(expected, "")
-				var iter breaks
+				split := words
 				if name == "GraphemeBreakTest" {
-					iter = graphemes.FromString(input)
-				} else {
-					iter = words.FromString(input)
+					split = graphemes
 				}
-				for iter.Next() {
-					actual = append(actual, iter.Value())
+				for _, part := range split(input) {
+					actual = append(actual, part)
 				}
 				if !slices.Equal(actual, expected) {
 					t.Fatalf("%s = %+q, want %+q", row, actual, expected)

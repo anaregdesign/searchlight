@@ -10,6 +10,7 @@ import (
 	hitch "github.com/anaregdesign/hitch/sdk"
 	pb "github.com/anaregdesign/searchlight/pb/searchlight/v1"
 	"github.com/anaregdesign/searchlight/server/internal/index"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 type Binding struct {
@@ -18,8 +19,9 @@ type Binding struct {
 }
 
 type service struct {
-	indexes map[string]Binding
-	signer  cursorSigner
+	indexes  map[string]Binding
+	signer   cursorSigner
+	analysis *prometheus.HistogramVec
 }
 
 type identityKey struct{}
@@ -189,7 +191,7 @@ func (s *service) Analyze(ctx context.Context, r *connect.Request[pb.AnalyzeRequ
 	if _, err := s.authorize(ctx, r.Msg.Index, r.Msg.Epoch, false, false); err != nil {
 		return nil, err
 	}
-	atoms, e := index.Analyze(r.Msg.Text)
+	atoms, e := s.analyze("analyze", r.Msg.Text)
 	if e != nil {
 		return nil, status(e)
 	}
@@ -223,7 +225,7 @@ func (s *service) Search(ctx context.Context, r *connect.Request[pb.SearchReques
 		}
 		q.Limit = int(*req.PageSize)
 	}
-	q.Atoms, err = index.Analyze(req.Text)
+	q.Atoms, err = s.analyze("search", req.Text)
 	if err != nil {
 		return nil, status(err)
 	}

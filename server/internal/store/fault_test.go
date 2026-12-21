@@ -2,8 +2,10 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -282,5 +284,97 @@ func TestObservationBoundDoesNotStarveAbandonedStages(t *testing.T) {
 	}
 	if m.data[k] != nil || s.idle[string(stageKey(1, 4097))].revision != "v1" {
 		t.Fatal("no progress past cap")
+	}
+}
+
+func TestMaintenanceFailureIsolatedByPartition(t *testing.T) {
+	for _, phase := range []string{"merge", "cleanup"} {
+		t.Run(phase, func(t *testing.T) {
+			s := newTestStore(t, 2)
+			m := s.kv.(*memorySpace)
+			for v := uint64(1); v <= 8; v++ {
+				writeDocs(t, s, putDoc("a", v, "go"), putDoc("b", v, "go"))
+			}
+			// Repeat the same local failure on every pass. Partition two
+			// must still merge and reclaim its retired input runs.
+			m.before = func(req *sdk.ApplyRequest) error {
+				for _, op := range req.Mutations {
+					if op.Key[0] != 1 {
+						continue
+					}
+					_, deleting := op.Operation.(*sdk.Mutation_Delete)
+					if phase == "merge" && op.Key[1] == allocatorTag || phase == "cleanup" && deleting {
+						return sdk.ErrUnavailable
+					}
+				}
+				return nil
+			}
+			for range 2 {
+				if err := s.Maintain(t.Context()); !errors.Is(err, sdk.ErrUnavailable) {
+					t.Fatal(err)
+				}
+			}
+			hs, e := s.heads(t.Context(), []byte{1, 2})
+			if e != nil {
+				t.Fatal(e)
+			}
+			if len(hs[1].runs) != 5 || hs[1].gen != 8 || m.data[string(stageKey(2, 1))] != nil {
+				t.Fatal("unrelated maintenance stalled")
+			}
+			if m.data[string(stageKey(1, 1))] == nil {
+				t.Fatal("failure not exercised")
+			}
+			m.before = nil
+			if e = s.Maintain(t.Context()); e != nil {
+				t.Fatal(e)
+			}
+			if m.data[string(stageKey(1, 1))] != nil {
+				t.Fatal("failed partition did not recover")
+			}
+		})
+	}
+}
+
+func TestMaintenanceStopsOnCorruptionOrCancellation(t *testing.T) {
+	for _, fatal := range []error{context.Canceled, index.ErrCorrupt} {
+		t.Run(fatal.Error(), func(t *testing.T) {
+			s := newTestStore(t, 2)
+			for v := uint64(1); v <= 8; v++ {
+				writeDocs(t, s, putDoc("a", v, "go"), putDoc("b", v, "go"))
+			}
+			m := s.kv.(*memorySpace)
+			m.onBlocks = func(keys [][]byte) error {
+				if keys[0][0] != 1 {
+					t.Fatal("continued after terminal failure")
+				}
+				return fatal
+			}
+			if e := s.Maintain(t.Context()); !errors.Is(e, fatal) {
+				t.Fatal(e)
+			}
+		})
+	}
+}
+
+func TestSearchUsesOneReadPointAcrossConcurrentPublication(t *testing.T) {
+	s := newTestStore(t, 2)
+	m := s.kv.(*memorySpace)
+	if partition("a", 2) == partition("b", 2) {
+		t.Fatal("need distinct partitions")
+	}
+	writeDocs(t, s, putDoc("a", 1, "old"), putDoc("b", 1, "old"))
+	q := queryFor(t, "old new")
+	q.Mode = index.Any
+	m.onBlocks = func(_ [][]byte) error {
+		// Search has read both heads but no immutable data yet.
+		m.onBlocks = nil
+		return s.Write(t.Context(), []index.Document{putDoc("a", 2, "new"), putDoc("b", 2, "new")})
+	}
+	for _, v := range []uint64{1, 2} {
+		p := hitsFor(t, s, q)
+		if !slices.Equal(p.Generations, []uint64{v, v}) || len(p.Hits) != 2 ||
+			p.Hits[0].ID != "a" || p.Hits[1].ID != "b" || p.Hits[0].Version != v || p.Hits[1].Version != v {
+			t.Fatalf("expected two version %d hits, got %+v", v, p)
+		}
 	}
 }

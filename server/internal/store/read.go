@@ -33,7 +33,9 @@ func (s *Store) Get(ctx context.Context, id string) (index.Document, error) {
 		if e != nil {
 			return index.Document{}, e
 		}
-		doc, e := s.view(ctx).get(heads[0], id)
+		v := s.view(ctx)
+		doc, e := v.get(heads[0], id)
+		v.release()
 		if !errors.Is(e, restart) {
 			return doc, e
 		}
@@ -121,6 +123,7 @@ func (v *view) lexicons(h head, terms []string) ([]termLists, error) {
 }
 
 func (v *view) search(q index.Query, terms []string) (index.Page, error) {
+	defer v.release()
 	hs, e := v.s.heads(v.ctx, v.s.partitions())
 	if e != nil {
 		return index.Page{}, e
@@ -142,25 +145,37 @@ func (v *view) search(q index.Query, terms []string) (index.Page, error) {
 	}
 	df := make(map[string]uint64, len(terms))
 	plans := make([][]termLists, len(hs))
-	for i, h := range hs {
-		plans[i], e = v.lexicons(h, terms)
+	if err := v.s.metrics.phase("search_lexicon", func() error {
+		for i, h := range hs {
+			plans[i], e = v.lexicons(h, terms)
+			if e != nil {
+				return e
+			}
+			for _, l := range plans[i] {
+				df[l.term] += uint64(l.freq)
+			}
+		}
+
+		return nil
+	}); err != nil {
+		return index.Page{}, err
+	}
+	var page index.Page
+	err := v.s.metrics.phase("search_rank", func() error {
+		scorer, e := index.NewScorer(q, n, sum, df)
 		if e != nil {
-			return index.Page{}, e
+			return e
 		}
-		for _, l := range plans[i] {
-			df[l.term] += uint64(l.freq)
+		for i, h := range hs {
+			if e = v.rank(h, plans[i], scorer, top); e != nil {
+				return e
+			}
 		}
-	}
-	scorer, e := index.NewScorer(q, n, sum, df)
-	if e != nil {
-		return index.Page{}, e
-	}
-	for i, h := range hs {
-		if e = v.rank(h, plans[i], scorer, top); e != nil {
-			return index.Page{}, e
-		}
-	}
-	return top.Page(gens), nil
+
+		page = top.Page(gens)
+		return nil
+	})
+	return page, err
 }
 
 type termStream struct {
@@ -171,15 +186,29 @@ type termStream struct {
 
 func (v *view) rank(h head, plan []termLists, scorer *index.Scorer, top *index.Top) error {
 	it := make([]termStream, len(plan))
+	total := 0
+	for _, l := range plan {
+		total += len(l.lists)
+	}
+	all := make(streams, 0, total)
 	for i, l := range plan {
+		start := len(all)
 		for _, list := range l.lists {
-			c, e := list.iter(v, h.p)
-			if e != nil {
-				return e
-			}
-			it[i].ss = append(it[i].ss, c)
+			all = append(all, list.cursor(v, h.p))
 		}
+		it[i].ss = all[start:len(all):len(all)]
+	}
+	if e := v.startStreams(all); e != nil {
+		return e
+	}
+	for i := range it {
 		it[i].key = it[i].ss.first()
+	}
+	// Count distinct resolved candidates once, before predicate and cursor
+	// filtering. Publish at most one counter update per partition.
+	var candidates uint64
+	if m := v.s.metrics; m != nil {
+		defer func() { m.candidates.Add(float64(candidates)) }()
 	}
 	current := make(map[string]index.Posting, len(plan))
 	for {
@@ -228,6 +257,7 @@ func (v *view) rank(h head, plan []termLists, scorer *index.Scorer, top *index.T
 		if len(current) == 0 {
 			continue
 		}
+		candidates++
 		score, matched, e := scorer.Score(current)
 		if e != nil {
 			return e

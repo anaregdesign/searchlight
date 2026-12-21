@@ -8,9 +8,13 @@ trap 'rm -rf "$tmp"' EXIT
 (
     cd formal
     lake build
+    lake env lean -DwarningAsError=true --run UnicodeDifferential.lean > "$tmp/boundaries"
     lake env lean -DwarningAsError=true --run Differential.lean > "$tmp/traces"
 )
-SEARCHLIGHT_LEAN_TRACES="$tmp/traces" GOWORK=off go test -tags leandiff -race -count=1 -v \
+SEARCHLIGHT_LEAN_TRACES="$tmp/traces" GOWORK="$PWD/go.work" go test -tags leandiff -race -count=1 -v \
     -run '^TestLeanHistory$' ./server/internal/store | tee "$tmp/test"
 # A renamed or missing test must fail the check.
 grep -q '^--- PASS: TestLeanHistory ' "$tmp/test"
+SEARCHLIGHT_BOUNDARY_TRACES="$tmp/boundaries" GOWORK="$PWD/go.work" go test -tags leandiff -race -count=1 -v \
+    -run '^TestLeanBoundaries$' ./server/internal/index | tee "$tmp/boundary-test"
+grep -q '^--- PASS: TestLeanBoundaries ' "$tmp/boundary-test"

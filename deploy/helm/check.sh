@@ -7,6 +7,7 @@ trap 'rm -rf -- "$work"' EXIT
 helm lint --strict searchlight-hitch
 helm package searchlight-hitch --destination "$work"
 charts=("$work"/searchlight-hitch-*.tgz)
+tar -tf "${charts[0]}" | grep -Fx 'searchlight-hitch/prometheus.yaml' > /dev/null
 render() {
     helm template searchlight "${charts[0]}" --namespace chart-test "$@"
 }
@@ -30,6 +31,10 @@ count 'kind: StatefulSet' 3
 count 'kind: Job' 1
 count 'name: SEARCHLIGHT_HITCH_SEEDS' 3
 count 'name: SEARCHLIGHT_HITCH_ENDPOINT' 0
+count 'name: SEARCHLIGHT_METRICS_LISTEN_ADDR' 1
+count 'name: SEARCHLIGHT_TLS_METRICS_CLIENT_URIS' 2
+count 'secretName: searchlight-server-tls' 2
+count 'secretName: searchlight-cursor' 1
 count 'coordinator/searchlight=articles,coordinator/searchlight=secondary' 3
 render --set hitch.mode=gateway --is-upgrade > "$work/out"
 count 'kind: Job' 0

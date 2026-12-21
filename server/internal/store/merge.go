@@ -13,7 +13,6 @@ import (
 
 func (v *view) openTrees(p byte, runs []descriptor, kind byte) (streams, error) {
 	var result streams
-	var roots []location
 	for _, r := range runs {
 		ptr := r.docs
 		if kind == lexicon {
@@ -21,18 +20,9 @@ func (v *view) openTrees(p byte, runs []descriptor, kind byte) (streams, error) 
 		}
 		if ptr.kind != 0 {
 			result = append(result, v.tree(p, r.run, kind, ptr))
-			roots = append(roots, location{p, r.run, ptr})
 		}
 	}
-	if e := v.fetch(roots); e != nil {
-		return nil, e
-	}
-	for i := range result {
-		if e := result[i].seek("", false); e != nil {
-			return nil, e
-		}
-	}
-	return result, nil
+	return result, v.startStreams(result)
 }
 
 // Walk is for operator-fenced rebuilds. The caller must discard staged
@@ -43,6 +33,7 @@ func (s *Store) Walk(ctx context.Context, yield func(index.Document) error) erro
 		return e
 	}
 	v := s.view(ctx)
+	defer v.release()
 	for _, h := range hs {
 		if e = v.walk(h, yield); e != nil {
 			if errors.Is(e, restart) {
@@ -118,6 +109,7 @@ func mergeRange(runs []descriptor) (int, int) {
 }
 
 func (v *view) merge(h head, start, end int) error {
+	defer v.release()
 	runs := h.runs[start:end]
 	keys := make([][]byte, len(runs))
 	a := &sdk.ApplyRequest{}
@@ -250,14 +242,13 @@ func (v *view) mergeList(b *builder, terms streams, t string, prefix bool) ([]by
 			return nil, e
 		}
 		delta += l.delta
-		it, e := l.iter(v, b.p)
-		if e != nil {
-			return nil, e
-		}
-		ss = append(ss, it)
+		ss = append(ss, l.cursor(v, b.p))
 		if e = c.next(); e != nil {
 			return nil, e
 		}
+	}
+	if e := v.startStreams(ss); e != nil {
+		return nil, e
 	}
 	w := treeWriter{build: b, kind: postings}
 	for id := ss.first(); id != ""; id = ss.first() {

@@ -19,24 +19,35 @@ func (s *Store) Maintain(ctx context.Context) error {
 	}
 	defer s.maintaining.Store(false)
 	s.stats.oldest.Store(0)
+	// A transient failure is local to its operation. In particular a busy
+	// head must not starve retired-stage cleanup, even in the same partition.
+	var failures []error
 	for _, p := range s.partitions() {
-		if err := s.compact(ctx, p); err != nil {
-			return err
-		}
-		for attempt := 0; attempt < 3; attempt++ {
-			e := s.sweep(ctx, p)
-			if e == nil {
-				break
+		for _, step := range []func(context.Context, byte) error{s.compact, s.sweepWithRetry} {
+			if err := ctx.Err(); err != nil {
+				return errors.Join(append(failures, err)...)
 			}
-			if !errors.Is(e, sdk.ErrInvalidCursor) && !errors.Is(e, index.ErrAborted) {
-				return e
-			}
-			if attempt == 2 {
-				return index.ErrAborted
+			if err := step(ctx, p); err != nil {
+				failures = append(failures, err)
+				if errors.Is(err, corrupt) || errors.Is(err, context.Canceled) {
+					return errors.Join(failures...)
+				}
 			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
+}
+
+func (s *Store) sweepWithRetry(ctx context.Context, p byte) error {
+	return s.metrics.phase("sweep", func() error {
+		for range 3 {
+			e := s.sweep(ctx, p)
+			if !errors.Is(e, sdk.ErrInvalidCursor) && !errors.Is(e, index.ErrAborted) {
+				return e
+			}
+		}
+		return index.ErrAborted
+	})
 }
 
 func (s *Store) compact(ctx context.Context, p byte) error {
@@ -51,7 +62,7 @@ func (s *Store) compact(ctx context.Context, p byte) error {
 			return nil
 		}
 		start, end := mergeRange(h.runs)
-		e = s.view(ctx).merge(h, start, end)
+		e = s.metrics.phase("merge", func() error { return s.view(ctx).merge(h, start, end) })
 		if e == nil {
 			continue
 		}

@@ -20,6 +20,17 @@ Searchlight is a multilingual full-text search service for server applications. 
 
 Each service uses Hitch independently. **Only Searchlight and Hitch are needed for search.** The application decides what to index and who may see it. It can use [Flint](https://github.com/anaregdesign/flint) for sign-in, [Flashlight](https://github.com/anaregdesign/flashlight) as a source and [Whistle](https://github.com/anaregdesign/whistle) to deliver work. Searchlight never opens their data. [Hitch](https://github.com/anaregdesign/hitch) owns distributed storage and [Tarp](https://github.com/anaregdesign/tarp) owns local persistence.
 
+## Subprojects
+
+| Subproject | Initial tag | Contents |
+| --- | --- | --- |
+| [pb](pb) | `pb/v0.0.0` | Protobuf schema and generated Go bindings for ConnectRPC |
+| [sdk](sdk) | `sdk/v0.0.0` | Go client for applications. Depends on pb and transport libraries only |
+| [server](server) | `server/v0.0.0` | Search engine, Hitch adapter and the four commands in the Linux image |
+| [Helm chart](deploy/helm/searchlight-hitch) | `chart/v0.0.0` | Deployment for Kubernetes, packaged with the verified Server image digest |
+
+The [Go workspace](go.work) builds all three modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.0.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
+
 ## Try a query
 
 With Go 1.26.11 or later, Docker Compose, OpenSSL 3, Bash, jq and curl, run `scripts/check-hitch.sh direct --serve` from this checkout. It starts a private test deployment. In another terminal, save the following as `main.go` in a new directory.
@@ -68,13 +79,13 @@ func main() {
 }
 ```
 
-Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdk@v0.0.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216`. Stop the fixture with Ctrl+C to remove the test data.
+Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdk@v0.0.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216`. Open the printed Prometheus URL to inspect [latency, saturation and storage work](docs/metrics.md). Stop the fixture with Ctrl+C to remove the test data.
 
 A Write replaces all fields. Increment the version even when recreating a deleted ID. After a lost response, keep the same version and payload and reconcile with Get. On a changed generation, restart pagination from the first page. See [the SDK integration test](sdk/integration_test.go) for deletes, retries, authorization and cursor handling.
 
 ## Development
 
-[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. Run `go test -race ./...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. Run `go test -race ./pb/... ./sdk/... ./server/...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
 
 | Start here | What it defines |
 | --- | --- |

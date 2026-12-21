@@ -18,6 +18,9 @@ jobs:
   package:
     name: Pin the published image and exercise the chart
     needs: verify
+    permissions:
+      contents: read
+      packages: read
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -27,11 +30,17 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version-file: go.mod
+          go-version-file: server/go.mod
+          cache-dependency-path: '**/go.sum'
       - name: Install pinned tools
         run: |
           bash .github/scripts/setup-helm.sh
           bash .github/scripts/setup-kind.sh
+      - uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - name: Package the chart and verify the published image
         run: |
           git merge-base --is-ancestor HEAD origin/main
@@ -41,7 +50,7 @@ jobs:
           version=${GITHUB_REF_NAME#chart/v}
           app=$(awk '/^appVersion:/ {gsub(/"/,"",$2); print $2}' "$chart/Chart.yaml")
           [[ "$app" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          git merge-base --is-ancestor "refs/tags/$app" HEAD
+          git merge-base --is-ancestor "refs/tags/server/$app" HEAD
           image=ghcr.io/anaregdesign/searchlight
           docker buildx imagetools inspect "$image:$app" --format '{{json .Manifest}}' > "$RUNNER_TEMP/image.json"
           digest=$(jq -er '
@@ -49,7 +58,7 @@ jobs:
             .digest | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/image.json")
           docker pull "$image@$digest"
           test "$(docker image inspect "$image@$digest" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = \
-            "$(git rev-parse "refs/tags/$app^{commit}")"
+            "$(git rev-parse "refs/tags/server/$app^{commit}")"
           grep -Fx "  image: $image:$app" "$chart/values.yaml"
           sed -i "s|^  image: $image:$app$|  image: $image@$digest|" "$chart/values.yaml"
           helm package "$chart" --destination "$RUNNER_TEMP"

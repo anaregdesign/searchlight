@@ -71,6 +71,13 @@ func Open(endpoint, caFile, certFile, keyFile string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The Go TLS compatibility setting x509keypairleaf=0 leaves Leaf nil.
+	if pair.Leaf == nil {
+		pair.Leaf, err = x509.ParseCertificate(pair.Certificate[0])
+		if err != nil {
+			return nil, err
+		}
+	}
 	if len(pair.Leaf.URIs) != 1 {
 		return nil, errors.New("a single client URI SAN is required")
 	}

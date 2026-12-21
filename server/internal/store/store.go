@@ -35,6 +35,7 @@ type Store struct {
 	maintaining atomic.Bool
 	idle        map[string]observation
 	stats       counters
+	metrics     *metrics
 }
 
 type observation struct {
@@ -43,6 +44,8 @@ type observation struct {
 }
 
 type counters struct {
+	cacheBytes                                            atomic.Int64
+	cacheHits, cacheMisses                                atomic.Uint64
 	blocks, bytes, conflicts, uncertain, rejected, oldest atomic.Uint64
 	runs                                                  [16]atomic.Uint64
 }
@@ -60,6 +63,7 @@ func (s *Store) Stats() map[string]uint64 {
 		}
 	}
 	return map[string]uint64{
+		"cache_bytes": uint64(s.stats.cacheBytes.Load()), "cache_hits_total": s.stats.cacheHits.Load(), "cache_misses_total": s.stats.cacheMisses.Load(),
 		"blocks_read_total": s.stats.blocks.Load(), "block_bytes_read_total": s.stats.bytes.Load(),
 		"write_conflicts_total": s.stats.conflicts.Load(), "unknown_writes_total": s.stats.uncertain.Load(),
 		"rejected_generations_total": s.stats.rejected.Load(), "runs": runs, "merge_backlog": backlog,
@@ -285,7 +289,9 @@ func (s *Store) batch(ctx context.Context, keys [][]byte) ([]*sdk.Record, error)
 		return nil, err
 	}
 	defer s.leave()
+	start := s.metrics.started()
 	r, e := s.kv.BatchGet(ctx, &sdk.BatchGetRequest{Keys: keys})
+	s.metrics.observeHitch("batch_get", start, e)
 	if e != nil {
 		return nil, readError(e)
 	}
@@ -300,7 +306,9 @@ func (s *Store) blocks(ctx context.Context, keys [][]byte) ([]*sdk.Record, error
 		return nil, err
 	}
 	defer s.leave()
+	start := s.metrics.started()
 	rows, e := s.kv.BatchGetKeys(ctx, keys)
+	s.metrics.observeHitch("batch_get_keys", start, e)
 	if e != nil {
 		return nil, readError(e)
 	}
@@ -329,15 +337,19 @@ func (s *Store) apply(ctx context.Context, req *sdk.ApplyRequest) ([]byte, error
 		return nil, err
 	}
 	defer s.leave()
+	start := s.metrics.started()
 	r, e := s.kv.Apply(ctx, req)
+	if e == nil {
+		switch {
+		case r.GetConditionFailed() != nil:
+			e = index.ErrAborted
+		case r.GetApplied() == nil:
+			e = sdk.ErrUnknownCommit
+		}
+	}
+	s.metrics.observeHitch("apply", start, e)
 	if e != nil {
 		return nil, translate(e)
-	}
-	if r.GetConditionFailed() != nil {
-		return nil, index.ErrAborted
-	}
-	if r.GetApplied() == nil {
-		return nil, sdk.ErrUnknownCommit
 	}
 	return r.GetApplied().GetRevision(), nil
 }
@@ -351,7 +363,9 @@ func (s *Store) scan(ctx context.Context, prefix, token []byte, limit uint32) (*
 	if len(prefix) > 0 {
 		req.Range = &sdk.KeyRange{Start: prefix, End: prefixEnd(prefix)}
 	}
+	start := s.metrics.started()
 	page, e := s.kv.Scan(ctx, req)
+	s.metrics.observeHitch("scan", start, e)
 	if e != nil {
 		return nil, readError(e)
 	}
