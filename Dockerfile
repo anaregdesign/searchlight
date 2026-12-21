@@ -3,7 +3,7 @@ WORKDIR /src
 ENV GOTOOLCHAIN=local GOWORK=/src/go.work CGO_ENABLED=0
 COPY go.work ./
 COPY server/ ./server/
-COPY sdks/go/go.mod sdks/go/go.sum ./sdks/go/
+COPY sdks/go/ ./sdks/go/
 COPY pb/ ./pb/
 
 ARG TARGETOS
@@ -16,7 +16,7 @@ RUN mkdir -p /rootfs/usr/local/bin && \
 RUN set -eu; \
     licenses=/rootfs/usr/share/licenses; \
     mkdir -p "$licenses/go"; \
-    cp server/internal/index/UNICODE-LICENSE.txt "$licenses/"; \
+    cp sdks/go/direct/internal/index/UNICODE-LICENSE.txt "$licenses/"; \
     cp "$(go env GOROOT)"/LICENSE "$(go env GOROOT)"/PATENTS "$licenses/go/"; \
     go list -mod=readonly -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' \
         ./server/cmd/... > /tmp/modules; \

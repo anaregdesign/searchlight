@@ -2,7 +2,7 @@
 
 [Issue #1](https://github.com/anaregdesign/searchlight/issues/1) · [Service](specification.md) · [Storage](storage.md) · [Operations](operations.md) · [Verification](verification.md)
 
-The use column identifies the defining requirements. These terms apply across the specifications, guides, change log and README. Ordinary English plurals and sentence capitalization are allowed. General verbs, grammar, mathematical operators, tool names and conventional units follow their ordinary meanings unless a requirement narrows them. Exact names in code, examples, external sources and formulas retain their spelling. The identifiers in the tables are contract names. The [Lean model](../formal/Searchlight.lean) covers parts of G19, G20, G25, G43, G56 and G67. Its exact names are listed below. See the [wire schema](../pb/proto/searchlight/v1/searchlight.proto), [Go types](../server/internal/index/types.go) and [Go SDK](../sdks/go/client.go) for the implementation names.
+The use column identifies the defining requirements. These terms apply across the specifications, guides, change log and README. Ordinary English plurals and sentence capitalization are allowed. General verbs, grammar, mathematical operators, tool names and conventional units follow their ordinary meanings unless a requirement narrows them. Exact names in code, examples, external sources and formulas retain their spelling. The identifiers in the tables are contract names. The [Lean model](../formal/Searchlight.lean) covers parts of G19, G20, G25, G43, G56 and G67. Its exact names are listed below. See the [wire schema](../pb/proto/searchlight/v1/searchlight.proto), [Go types](../sdks/go/direct/internal/index/types.go) and [Go SDK](../sdks/go/client.go) for the implementation names.
 
 ## Ownership and identity
 
@@ -113,7 +113,7 @@ The use column identifies the defining requirements. These terms apply across th
 | G83 | writer | Caller with reader access and permission to submit Write. Internal stage writers use service credentials. | SL-02 |
 | G84 | operator | Identity authorized separately for initialization and lifecycle work. | SL-02 |
 | G85 | principal | Authenticated identity against which the service checks a grant. | SL-02, SL-10 |
-| G86 | Direct | Hitch SDK connection to Stores as a coordinator. | SL-19 |
+| G86 | Hitch Direct | Hitch SDK connection to Stores as a coordinator. | SL-19 |
 | G87 | Gateway | Hitch SDK connection through an authorized proxy with client credentials. | SL-19 |
 | G88 | Server | Stateless Searchlight process accepting the public RPCs. A qualified sibling Server belongs to its own service. | SL-19 |
 | G89 | admission | Reserving finite capacity to run an operation. A drain stops new admissions before shutdown. | SL-20 |
@@ -151,6 +151,8 @@ The use column identifies the defining requirements. These terms apply across th
 | G121 | workload | Operations generated for a scenario using a fixed version and explicit parameters. | SL-21 |
 | G122 | active throughput | Successful operations or documents per second excluding deliberate pauses. | SL-21 |
 | G123 | wall throughput | Successful operations or documents per second including deliberate pauses within a stage. | SL-21 |
+| G124 | Direct | Run Searchlight in the application process with an identity supplied by a trusted host. The storage route is independent. See GT02 in the [Go SDK contract](../sdks/go/contract.md). | SL-19 |
+| G125 | Remote | Use the Searchlight ConnectRPC service with a client certificate. See GT03 in the [Go SDK contract](../sdks/go/contract.md). | SL-19 |
 
 ### Exact spellings and scopes
 

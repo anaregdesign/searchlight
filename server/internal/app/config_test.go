@@ -18,8 +18,7 @@ func TestRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := r[0].config()
-	if err != nil || c.Partitions != 1 {
-		t.Fatal(err)
+	if len(r) != 1 || r[0].Name != "articles" {
+		t.Fatal(r)
 	}
 }

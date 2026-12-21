@@ -1,5 +1,10 @@
 # Changes
 
+## Go SDK, Direct SDK and Server v0.3.0
+
+- Select [Direct](sdks/go/direct) to run Searchlight inside a trusted Go application. The [Remote client](sdks/go) keeps its existing constructors. Both use the same Client API.
+- The Server mounts the Direct handler. The four commands keep their environment settings. No change to the Protobuf schema, cursor format, index format, Node.js package or chart is required.
+
 ## Go SDK v0.2.0 and Node.js SDK 0.1.0
 
 - Update Go imports to `github.com/anaregdesign/searchlight/sdks/go`. Existing `sdk` calls are unchanged.

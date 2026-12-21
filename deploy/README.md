@@ -9,7 +9,7 @@ scripts/check-hitch.sh direct --serve
 scripts/check-hitch.sh gateway --serve
 ```
 
-Each launch builds this checkout, generates two disposable certificate authorities and starts three fresh Hitch Stores, two Searchlight Servers and one maintenance worker. Direct uses a coordinator identity. Gateway gives Searchlight only the client identity and the Gateway origin. The Gateway alone joins both the private Store network and the application network. Neither route publishes any Hitch port.
+Each launch builds this checkout, generates two disposable certificate authorities and starts three fresh Hitch Stores, two Searchlight Servers and one maintenance worker. Hitch Direct uses a coordinator identity. Gateway gives Searchlight only the client identity and the Gateway origin. The Gateway alone joins both the private Store network and the application network. Neither route publishes any Hitch port.
 
 Use the printed HTTPS URL with `sdk.Open` and the files `ca.pem`, `cert.pem` and `key.pem` from the printed writer directory. The indexes `articles` and `secondary` each have `body` and `title` fields. The former places two partitions on different shards. The fixture binds to loopback. The certificates expire after a day. **Ctrl+C deletes the fixture, including its data.**
 
@@ -26,7 +26,7 @@ deploy/helm/check.sh
 deploy/helm/kind-smoke.sh
 ```
 
-The first command lints, packages and renders the chart, including invalid and external connection cases. The second creates its own kind cluster and temporary kubeconfig. It installs in Direct mode, upgrades to two Servers using Gateway, then uninstalls and reinstalls against the same PVCs. SDK assertions run after each stage. The check removes this cluster on exit. It verifies the NetworkPolicy resources. Enforcing them in a deployment requires an appropriate CNI.
+The first command lints, packages and renders the chart, including invalid and external connection cases. The second creates its own kind cluster and temporary kubeconfig. It installs in Hitch Direct mode, upgrades to two Servers using Gateway, then uninstalls and reinstalls against the same PVCs. SDK assertions run after each stage. The check removes this cluster on exit. It verifies the NetworkPolicy resources. Enforcing them in a deployment requires an appropriate CNI.
 
 ## Distribution
 

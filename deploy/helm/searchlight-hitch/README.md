@@ -16,14 +16,14 @@ Create all required Secrets in the release namespace before installation. In the
 | --- | --- |
 | `R-server-tls` | Server certificate for `R.N.svc.D` and the CA that authenticates Searchlight callers |
 | `R-cursor` | `cursor-key`, 32 random bytes shared by all Searchlight replicas |
-| `R-coordinator-tls` | Hitch client certificate with `hitch://coordinator/ID` for Direct or the bundled Gateway. `ID` is `hitch.principal` |
+| `R-coordinator-tls` | Hitch client certificate with `hitch://coordinator/ID` for Hitch Direct or the bundled Gateway. `ID` is `hitch.principal` |
 | `R-cluster` | Bundled Stores only. Keep one stable `incarnation` value of 32 lowercase hexadecimal characters from 16 random bytes across restarts |
 | `R-store-i-tls` | Bundled Stores only, for each `i` in 1, 2, 3. Server and client certificate with `hitch://store/i` and DNS `R-store-i-0.R-peer.N.svc.D` |
 | `R-client-tls` | Gateway mode only. Client identity `hitch://client/ID` |
 | `R-gateway-tls` | Bundled Gateway only. Server certificate with `hitch://gateway/R` and DNS `R-gateway.N.svc.D` |
 | `R-gateway-signing` | Bundled Gateway only. `signing-key`, 32 random bytes shared by the Gateways, separate from the cursor key |
 
-Store grants use the coordinator ID on each declared Keyspace. When `hitch.external=true`, arrange those grants on the external cluster. The chart then creates no Stores or Gateways. For Direct, set `hitch.seeds` to the three HTTPS origins in Store ID order. For Gateway, set `hitch.endpoint` to an HTTPS origin on port 8443 and `hitch.gatewayCIDR` to the narrow permitted destination CIDR. Configure the external Gateway to map the client to an authorized coordinator. Do not provide the coordinator Secret to this release in external Gateway mode.
+Store grants use the coordinator ID on each declared Keyspace. When `hitch.external=true`, arrange those grants on the external cluster. The chart then creates no Stores or Gateways. For Hitch Direct, set `hitch.seeds` to the three HTTPS origins in Store ID order. For Gateway, set `hitch.endpoint` to an HTTPS origin on port 8443 and `hitch.gatewayCIDR` to the narrow permitted destination CIDR. Configure the external Gateway to map the client to an authorized coordinator. Do not provide the coordinator Secret to this release in external Gateway mode.
 
 ## Install and upgrade
 

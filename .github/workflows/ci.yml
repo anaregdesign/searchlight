@@ -89,6 +89,8 @@ jobs:
           fi
           lake build
           lake env leanchecker Searchlight
+          lake env leanchecker ClientParity
+          ../scripts/check-client-parity.sh sdks/go/direct
           lake env lean -DwarningAsError=true Verify.lean
 
       - name: Check audit sensitivity and contract terminology

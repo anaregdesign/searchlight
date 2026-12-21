@@ -1,0 +1,58 @@
+# Searchlight Direct
+
+Run Searchlight in a trusted Go process with access to an isolated Hitch Keyspace. The [Remote client](..) and Direct client both return `*sdk.Client`. Both use the same grants, index implementation, errors and cursor format. The Hitch connection can independently use Hitch Direct or Gateway.
+
+```sh
+go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.3.0
+```
+
+## Open a client
+
+Provision the index with `searchlight-init` or call `direct.Initialize(ctx, hc, indexes)` once using the same index definitions. Supply a connected Hitch client and the 32 random bytes shared by your Searchlight replicas. The application authenticates the caller. Never bind an identity taken from an untrusted request.
+
+```go
+package example
+
+import (
+    "context"
+
+    hitch "github.com/anaregdesign/hitch/sdk"
+    "github.com/anaregdesign/searchlight/sdks/go"
+    "github.com/anaregdesign/searchlight/sdks/go/direct"
+)
+
+func search(ctx context.Context, hc *hitch.Client, key []byte) (*sdk.SearchResponse, error) {
+    const reader = "spiffe://example/app"
+    rt, err := direct.Open(ctx, direct.Config{
+        Hitch: hc, CursorKey: key,
+        Indexes: []direct.Index{{
+            Name: "articles", Keyspace: "articles",
+            Fields: []string{"body", "title"}, Partitions: 2,
+            Readers: []string{reader},
+        }},
+    })
+    if err != nil {
+        return nil, err
+    }
+    defer rt.Close()
+    c, err := rt.NewClient(reader)
+    if err != nil {
+        return nil, err
+    }
+    info, err := c.DescribeIndex(ctx, "articles")
+    if err != nil {
+        return nil, err
+    }
+    return c.Search(ctx, &sdk.SearchRequest{
+        Index: "articles", Epoch: info.Epoch, Text: "東京駅 go", Mode: sdk.Phrase,
+    })
+}
+```
+
+Reuse one runtime across calls. A valid URI without a grant receives permission denied on the operation. Keep the original version and content after an uncertain Write and reconcile with Get. See the [shared contract](../contract.md).
+
+## Host a service
+
+Register `mux.Handle(rt.Handler())` on an HTTPS listener that verifies client certificates. The handler binds callers to the verified URI SAN and rejects anonymous requests. Mount `rt.Operations()` separately for health probes and authorized metrics. Direct invocations and RPCs share admission limits. The Server owns credentials, listeners and shutdown. `rt.Close()` is idempotent. It rejects new work and lets admitted calls finish under their deadlines. Wait for callers and HTTP shutdown before closing the borrowed Hitch client.
+
+Keep `searchlight-maintain` running or use `direct.OpenMaintenance(ctx, hc, indexes, metricsReaders)` and start `worker.RunWorkers(ctx, onRetry)` explicitly. Cancel its context and wait for the result on shutdown. Use `worker.Once(ctx)` for one pass. Initialization and maintenance need no cursor key. Fence source and destination during `direct.Rebuild`. See the [runbook](../../../docs/runbook.md).

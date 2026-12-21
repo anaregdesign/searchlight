@@ -25,21 +25,22 @@ Each service uses Hitch independently. **Only Searchlight and Hitch are needed f
 | Subproject | Tag or package | Contents |
 | --- | --- | --- |
 | [pb](pb) | `pb/v0.1.0` | Protobuf schema and generated Go bindings for ConnectRPC |
-| [sdks/go](sdks/go) | `sdks/go/v0.2.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
+| [sdks/go](sdks/go) | `sdks/go/v0.3.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
+| [sdks/go/direct](sdks/go/direct) | `sdks/go/direct/v0.3.0` | Run the search engine in a trusted Go application or mount its ConnectRPC handler |
 | [sdks/node](sdks/node) | `searchlight-sdk@0.1.0` | TypeScript client for Node.js and Bun, built from the same Protobuf schema |
-| [server](server) | `server/v0.1.0` | Search engine, Hitch adapter and the four commands in the Linux image |
+| [server](server) | `server/v0.3.0` | Four commands for serving, initialization, maintenance and rebuild in the Linux image |
 | [Helm chart](deploy/helm/searchlight-hitch) | `chart/v0.1.0` | Deployment for Kubernetes, packaged with the verified Server image digest |
 
-The [Go workspace](go.work) builds all three modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.1.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
+The [Go workspace](go.work) builds all four modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.3.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
 
 ## Install a client
 
 | Runtime | Install |
 | --- | --- |
-| [Go](sdks/go) | `go get github.com/anaregdesign/searchlight/sdks/go@v0.2.0` |
+| [Go](sdks/go) | `go get github.com/anaregdesign/searchlight/sdks/go@v0.3.0` |
 | [Node.js 22+](sdks/node) | `npm install --save-exact searchlight-sdk@0.1.0` |
 
-For Go, change the import path from `/sdk` to `/sdks/go` and run `go mod tidy`. The package name remains `sdk`. Both clients use mTLS and support all five methods on Server v0.1.0.
+For Go, change the import path from `/sdk` to `/sdks/go` and run `go mod tidy`. The package name remains `sdk`. The Remote Go client and the Node.js client use mTLS and support all five methods on Server v0.3.0. The [Direct Go client](sdks/go/direct) runs the same operations in process. See the [shared contract](sdks/go/contract.md).
 
 ## Try a query
 
@@ -90,7 +91,7 @@ func main() {
 }
 ```
 
-Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdks/go@v0.2.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216 東京駅, Go`. Open the printed Prometheus URL to inspect [latency, saturation and storage work](docs/metrics.md). Stop the fixture with Ctrl+C to remove the test data.
+Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdks/go@v0.3.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216 東京駅, Go`. Open the printed Prometheus URL to inspect [latency, saturation and storage work](docs/metrics.md). Stop the fixture with Ctrl+C to remove the test data.
 
 Use `ReturnFields` for a page of up to 64 hits with original text from the same read point. Omit it for up to 100 hits with only document IDs, versions and scores. Keep field names and order unchanged when following a cursor.
 
@@ -98,7 +99,7 @@ A Write replaces all fields. Increment the version even when recreating a delete
 
 ## Development
 
-[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) covers the [multilingual benchmarks](docs/benchmarks.md) and projection. Run `go test -race ./pb/... ./sdks/go/... ./server/...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) covers the [multilingual benchmarks](docs/benchmarks.md) and projection. Run `go test -race ./pb/... ./sdks/go/... ./sdks/go/direct/... ./server/...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
 
 | Start here | What it defines |
 | --- | --- |

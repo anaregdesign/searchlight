@@ -4,9 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"log"
-	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -15,9 +13,7 @@ import (
 	"time"
 
 	"github.com/anaregdesign/hitch/sdk"
-	"github.com/anaregdesign/searchlight/server/internal/api"
-	"github.com/anaregdesign/searchlight/server/internal/index"
-	"github.com/anaregdesign/searchlight/server/internal/store"
+	"github.com/anaregdesign/searchlight/sdks/go/direct"
 )
 
 // Main owns signals and process exits. Operational roles use separate entry points.
@@ -45,24 +41,12 @@ func commandResult(ctx context.Context, role string, err error) error {
 	return ctx.Err()
 }
 
-func open(ctx context.Context, client *sdk.Client, r registration, initialize bool) (*store.Store, error) {
-	space, err := client.Keyspace(r.Keyspace)
-	if err != nil {
-		return nil, err
-	}
-	cfg, err := r.config()
-	if err != nil {
-		return nil, err
-	}
-	return store.Open(ctx, space, cfg, initialize)
-}
-
 func run(ctx context.Context, role string) error {
 	regs, err := registrations()
 	if err != nil {
 		return err
 	}
-	var src registration
+	var src direct.Index
 	if role == "searchlight-rebuild" {
 		if len(regs) != 1 {
 			return errors.New("one rebuild destination required")
@@ -77,24 +61,15 @@ func run(ctx context.Context, role string) error {
 		return err
 	}
 	defer client.Close()
-	if role == "searchlight-rebuild" {
-		return rebuild(ctx, client, src, regs[0])
-	}
-	bindings := make(map[string]api.Binding, len(regs))
-	for _, reg := range regs {
-		db, err := open(ctx, client, reg, role == "searchlight-init")
-		if err != nil {
-			return fmt.Errorf("open index %q: %w", reg.Name, err)
-		}
-		bindings[reg.Name] = api.Binding{Backend: db, Readers: reg.Readers, Writers: reg.Writers}
-	}
 	switch role {
+	case "searchlight-rebuild":
+		return direct.Rebuild(ctx, client, src, regs[0])
 	case "searchlight-init":
-		return nil
+		return direct.Initialize(ctx, client, regs)
 	case "searchlight-maintain":
-		return maintain(ctx, bindings)
+		return maintain(ctx, client, regs)
 	case "searchlight":
-		return serve(ctx, bindings)
+		return serve(ctx, client, regs)
 	default:
 		return errors.New("invalid command")
 	}
@@ -110,72 +85,70 @@ func listenerTLS(auth tls.ClientAuthType) (*tls.Config, []string, error) {
 		return nil, nil, err
 	}
 	var grants []string
-	if raw := env("TLS_METRICS_CLIENT_URIS"); raw != "" && (parse(raw, &grants) != nil || !validGrants(grants)) {
+	if raw := env("TLS_METRICS_CLIENT_URIS"); raw != "" && parse(raw, &grants) != nil {
 		return nil, nil, errors.New("invalid metrics principals")
 	}
 	return &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: auth, ClientCAs: ca, Certificates: []tls.Certificate{cert}}, grants, nil
 }
 
-func maintain(ctx context.Context, bindings map[string]api.Binding) error {
+func maintain(ctx context.Context, client *sdk.Client, regs []direct.Index) error {
 	once := env("MAINTAIN_ONCE")
 	if once != "" && once != "true" && once != "false" {
 		return errors.New("invalid SEARCHLIGHT_MAINTAIN_ONCE")
 	}
-	// A continuous worker can expose its own observations without ever
-	// mounting the cursor key or granting access to the serving RPCs.
-	var metrics *api.MaintenanceMetrics
-	var stopped <-chan error
-	if addr := env("METRICS_LISTEN_ADDR"); addr != "" && once != "true" {
-		config, grants, err := listenerTLS(tls.RequireAndVerifyClientCert)
+	if ctx.Err() != nil && once != "true" {
+		return nil
+	}
+	addr := env("METRICS_LISTEN_ADDR")
+	var config *tls.Config
+	var grants []string
+	var err error
+	if addr != "" && once != "true" {
+		config, grants, err = listenerTLS(tls.RequireAndVerifyClientCert)
 		if err != nil {
 			return err
 		}
+	}
+	worker, err := direct.OpenMaintenance(ctx, client, regs, grants)
+	if err != nil {
+		return err
+	}
+	if once == "true" {
+		return worker.Once(ctx)
+	}
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var stopped <-chan error
+	if addr != "" {
 		listener, err := net.Listen("tcp", addr)
 		if err != nil {
 			return err
 		}
-		metrics = api.NewMaintenanceMetrics(bindings, grants)
-		srv := &http.Server{Handler: metrics, TLSConfig: config, ReadHeaderTimeout: 5 * time.Second,
+		srv := &http.Server{Handler: worker.Metrics(), TLSConfig: config, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10}
 		done := make(chan error, 1)
-		go func() { done <- srv.ServeTLS(listener, "", "") }()
+		go func() { done <- srv.ServeTLS(listener, "", ""); cancel() }()
 		defer srv.Close()
 		stopped = done
 	}
-	for {
-		for name, b := range bindings {
-			start := time.Now()
-			err := b.Backend.Maintain(ctx)
-			if metrics != nil {
-				metrics.Observe(name, time.Since(start), err)
-			}
-			if err != nil {
-				if once == "true" || errors.Is(err, index.ErrCorrupt) {
-					return err
-				}
-				log.Print("maintenance interrupted, retrying")
-			}
-		}
-		if once == "true" {
-			return nil
-		}
+	err = worker.RunWorkers(work, func(error) { log.Print("maintenance interrupted, retrying") })
+	if errors.Is(err, context.Canceled) && work.Err() != nil {
 		select {
-		case err := <-stopped:
-			return err
-		case <-ctx.Done():
+		case failure := <-stopped:
+			return failure
+		default:
 			return nil
-		case <-time.After(time.Second):
 		}
 	}
+	return err
 }
 
-func serve(ctx context.Context, bindings map[string]api.Binding) error {
-	var key [32]byte
+func serve(ctx context.Context, client *sdk.Client, regs []direct.Index) error {
 	content, err := os.ReadFile(env("CURSOR_KEY_FILE"))
-	if err != nil || len(content) != len(key) {
+	if err != nil || len(content) != 32 {
 		return errors.New("SEARCHLIGHT_CURSOR_KEY_FILE must contain 32 bytes")
 	}
-	copy(key[:], content)
+
 	tlsConfig, metrics, err := listenerTLS(tls.VerifyClientCertIfGiven)
 	if err != nil {
 		return err
@@ -184,7 +157,14 @@ func serve(ctx context.Context, bindings map[string]api.Binding) error {
 	if err != nil {
 		return err
 	}
-	handler := api.New(bindings, key, metrics, l)
+	rt, err := direct.Open(ctx, direct.Config{Hitch: client, Indexes: regs, CursorKey: content, MetricsReaders: metrics, Limits: l})
+	if err != nil {
+		return err
+	}
+	defer rt.Close()
+	handler := http.NewServeMux()
+	handler.Handle(rt.Handler())
+	handler.Handle("/", rt.Operations())
 	addr := env("LISTEN_ADDR")
 	if addr == "" {
 		addr = ":8080"
@@ -199,7 +179,7 @@ func serve(ctx context.Context, bindings map[string]api.Binding) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		handler.Drain()
+		_ = rt.Close()
 		shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		if e := server.Shutdown(shutdown); e != nil {
@@ -212,112 +192,10 @@ func serve(ctx context.Context, bindings map[string]api.Binding) error {
 
 // Validate both histories before even connecting to Hitch. Opening a fresh
 // destination can persist its manifest, so a late epoch check is unsafe.
-func rebuildSource(dest registration) (registration, error) {
-	var src registration
-	if parse(env("REBUILD_SOURCE"), &src) != nil || src.Name != dest.Name || src.Keyspace == dest.Keyspace ||
-		src.Epoch == "" || dest.Epoch == "" || src.Epoch == dest.Epoch {
-		return registration{}, errors.New("rebuild requires the same index name, distinct Keyspaces and two explicit, distinct epochs")
+func rebuildSource(dest direct.Index) (direct.Index, error) {
+	var src direct.Index
+	if err := parse(env("REBUILD_SOURCE"), &src); err != nil {
+		return direct.Index{}, err
 	}
-	if _, err := src.config(); err != nil {
-		return registration{}, fmt.Errorf("invalid SEARCHLIGHT_REBUILD_SOURCE: %w", err)
-	}
-	if _, err := dest.config(); err != nil {
-		return registration{}, fmt.Errorf("invalid rebuild destination: %w", err)
-	}
-	return src, nil
-}
-
-// rebuild copies a frozen index, including delete versions. It never changes
-// grants or serving routes. The operator must fence both histories throughout.
-func rebuild(ctx context.Context, client *sdk.Client, src, dest registration) error {
-	source, e := open(ctx, client, src, false)
-	if e != nil {
-		return e
-	}
-	target, e := open(ctx, client, dest, true)
-	if e != nil {
-		return e
-	}
-	return copyFrozen(ctx, source, target)
-}
-
-type inventory interface {
-	Walk(context.Context, func(index.Document) error) error
-	Get(context.Context, string) (index.Document, error)
-}
-
-type destination interface {
-	inventory
-	Write(context.Context, []index.Document) error
-	Maintain(context.Context) error
-}
-
-// A resume can only contain exact copies of current source records. A stale
-// version, conflicting payload or extra tombstone means a different history.
-func checkSubset(ctx context.Context, source, target inventory) (uint64, error) {
-	var checked uint64
-	err := target.Walk(ctx, func(d index.Document) error {
-		old, err := source.Get(ctx, d.ID)
-		if err != nil {
-			return err
-		}
-		if old.Version != d.Version || old.Deleted != d.Deleted || !maps.Equal(old.Fields, d.Fields) {
-			return index.ErrCorrupt
-		}
-		checked++
-		return nil
-	})
-	return checked, err
-}
-
-func copyFrozen(ctx context.Context, source inventory, target destination) error {
-	if _, err := checkSubset(ctx, source, target); err != nil {
-		return fmt.Errorf("existing destination does not match frozen source: %w", err)
-	}
-	batch := make([]index.Document, 0, 32)
-	batches := 0
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		if e := target.Write(ctx, batch); e != nil {
-			return e
-		}
-		batch = batch[:0]
-		batches++
-		if batches%8 == 0 {
-			return target.Maintain(ctx)
-		}
-		return nil
-	}
-	var total uint64
-	e := source.Walk(ctx, func(d index.Document) error {
-		total++
-		batch = append(batch, d)
-		if len(batch) == cap(batch) {
-			return flush()
-		}
-		return nil
-	})
-	if e != nil {
-		return e
-	}
-	if e = flush(); e != nil {
-		return e
-	}
-	if e = target.Maintain(ctx); e != nil {
-		return e
-	}
-	checked, e := checkSubset(ctx, source, target)
-	if e != nil {
-		return e
-	}
-	if e = ctx.Err(); e != nil {
-		return e
-	}
-	if checked != total {
-		return index.ErrCorrupt
-	}
-	log.Printf("verified %d retained IDs, destination remains offline", checked)
-	return nil
+	return src, direct.ValidateRebuild(src, dest)
 }

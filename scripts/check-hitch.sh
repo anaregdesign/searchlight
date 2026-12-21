@@ -142,6 +142,15 @@ if [[ ${2:-} == --serve ]]; then
     exit
 fi
 
+# Test both public clients on the same index, with no Store ports on the host.
+CGO_ENABLED=0 GOOS=linux GOARCH="$(docker version --format '{{.Server.Arch}}')" \
+    go test -c -o "$work/parity" ./sdks/go/direct
+chmod 755 "$work/parity"
+compose run --rm --no-deps --entrypoint /parity \
+    --volume "$work/parity:/parity:ro" --volume "$SEARCHLIGHT_TEST_DIR/writer:/writer:ro" \
+    --volume "$SEARCHLIGHT_TEST_DIR/cursor-key:/cursor-key:ro" \
+    --env SEARCHLIGHT_TEST_PARITY=1 initialize -test.v -test.run '^TestDirectRemote$' | tee "$work/parity.log"
+grep -q '^--- PASS: TestDirectRemote ' "$work/parity.log"
 go test -count=1 -v -run '^TestIntegration$' ./sdks/go
 if [[ ${SEARCHLIGHT_TEST_NODE:-0} == 1 ]]; then
     node sdks/node/test/integration.mjs

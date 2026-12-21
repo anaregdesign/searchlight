@@ -1,14 +1,17 @@
 # Searchlight Go SDK
 
-Use this client with Searchlight Server v0.1.0. It supports DescribeIndex, Write, Get, Analyze and Search over ConnectRPC with binary Protobuf.
+Use `*sdk.Client` for DescribeIndex, Write, Get, Analyze and Search. Choose a route at construction and keep the calling code unchanged. The [shared contract](contract.md) covers identity, outcomes and resource ownership.
+
+- **Remote** uses `sdk.Open` or `sdk.NewClient` over ConnectRPC with binary Protobuf. This module has no Hitch dependency.
+- **Direct** uses [the optional module](direct) to run the same operations inside a trusted Go process with Hitch access. The standalone Server uses this module to serve Remote calls.
 
 ## Install
 
 ```sh
-go get github.com/anaregdesign/searchlight/sdks/go@v0.2.0
+go get github.com/anaregdesign/searchlight/sdks/go@v0.3.0
 ```
 
-To upgrade, replace the final `/sdk` in imports with `/sdks/go`. The package name stays `sdk`. Run `go mod tidy` and test your application. Releases use GitHub tags such as `sdks/go/v0.2.0`.
+To upgrade, replace the final `/sdk` in imports with `/sdks/go`. The package name stays `sdk`. Run `go mod tidy` and test your application. Releases use GitHub tags such as `sdks/go/v0.3.0`.
 
 ## Search an index
 
