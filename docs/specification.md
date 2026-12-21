@@ -4,7 +4,7 @@
 
 Searchlight indexes versioned copies of text. The application owns the source documents, selects visible fields and checks user access.
 
-[Issue #14](https://github.com/anaregdesign/searchlight/issues/14) tracks the authentication change and documentation checks.
+[Issue #14](https://github.com/anaregdesign/searchlight/issues/14) tracks the authentication change and documentation checks. The [Namespace target](#namespace-target) describes a future change to SL-02 and storage. Use the existing contract for deployed releases.
 
 ## Common glossary
 
@@ -205,3 +205,71 @@ Project only the returned hits after ranking at the same read point. Return the 
 Authenticate the opaque cursor using a shared Server key. Resend query text on each call. Include its bytes and the authenticated principal as length-prefixed external inputs to authentication so a 4 KiB query still fits the cursor contract. Bind format, epoch, index, principal, exact query bytes, effective mode, page size and ordered projection, all partition generations, last score and last document ID. Recheck access on each call. Reject a malformed, tampered or mismatched cursor with `INVALID_ARGUMENT`. A stale request epoch or an authentic cursor for the same request with an older epoch or generation gives `FAILED_PRECONDITION` and requires a fresh search. A merge or identical replay alone preserves the cursor. A retired signing key invalidates its cursors. Do not expose Hitch continuation tokens.
 
 The initial scope excludes field boosts, structured filters, snippets, wildcard or fuzzy expansion, semantic vectors, automatic ingestion and cross-index ranking. Changes to analysis or ranking require a new epoch.
+
+## Namespace target
+
+[Issue #20](https://github.com/anaregdesign/searchlight/issues/20) · [Camp #1](https://github.com/anaregdesign/camp/issues/1) · [Glossary G143–G150](glossary.md#namespace-target)
+
+An operator registers `articles` and `reviews` in Namespace `flint`. A caller can store document ID `a` in both indexes and search either one independently. Searchlight reserves one Hitch Keyspace, `searchlight.flint`.
+
+**Planned breaking release.** Start with empty storage and one contract for clients, servers and workers. Delete compatibility-only SDK methods, API routes, wire decoders, settings, adapters, aliases, fallbacks and dual reads or writes.
+
+**Background.** [Released baseline fb15602](https://github.com/anaregdesign/searchlight/tree/fb15602659ee5ab0393c873bdc907a0f0e35b3aa) implements SL-02, [SL-11 through SL-18](storage.md) and [SL-EVT-01 through SL-EVT-03](maintenance.md).
+
+| Input | Released behavior | Target |
+| --- | --- | --- |
+| Register two indexes in one Keyspace | [ValidateIndexes](../sdks/go/direct/index.go) rejects the second | One Namespace declaration with two distinct index names succeeds |
+| Register `articles` in `flint` and `preview` | One registry keyed by index name rejects duplicates | Two separate histories |
+| DescribeIndex with only `articles` | The registered name selects the index after access checks | Reject the missing Namespace even with a single registration |
+
+### SL-NS-01 · Names and reservations
+
+Searchlight owns the resolver in standalone commands, Direct and the [hosting package](hosting.md). The Binding is exactly `(searchlight, Namespace)`. Build `searchlight.<namespace>` from a Namespace matching ASCII `^[a-z][a-z0-9-]*$`. The entire Keyspace may contain at most 64 bytes. The literal prefix uses 12 bytes. As a boundary test, accept 52 copies of `a` and reject 53. Reject empty input, `Flint`, `a.b`, `item_v2`, whitespace and raw Keyspace names as Namespace inputs. Never trim, truncate or default a name.
+
+Within a Hitch cluster, two authorized callers selecting `flint` reach the same destination. Never add an Environment or Application component or infer one from the host, headers or certificate. For example, reject `local.app.searchlight.flint` as a target Keyspace. Use different Namespace names or separate Hitch clusters for independent data.
+
+Reject other product prefixes, duplicate declarations and conflicting ownership before opening storage. Declare each Keyspace once per Binding in each hosting configuration. Serving, maintenance and replicas may reference the same declaration. Carabiner checks reservations across products. Camp receives opaque scheduling keys.
+
+### SL-NS-02 · Calls and access
+
+Require both Namespace and index on DescribeIndex, Write, Get, Analyze and Search through Direct and Remote. Keep the SL-02 index grammar, including `item_v2`, and the 16-byte epoch on all calls except DescribeIndex. Reject unknown Namespaces without storage access or fallback. Search one index per query.
+
+The application authorizes end users. Keep existing caller verification and exact index grants. Introduce no Namespace roles, grants or certificates for callers. Retain exact Hitch grants for the service on each selected Keyspace. A principal with direct storage access can reach every index in that Keyspace. Keep metrics grants separate and distinguish indexes with the same name in different Namespaces.
+
+Scope routing and reads to the selected index. Bind the SL-10 cursor to the Binding, index ID and epoch in addition to its existing inputs. Accept a valid cursor for `flint` on a second replica. Reject it in `preview` even when both registrations use the same caller and query.
+
+### SL-NS-03 · Isolate each history
+
+Every released index uses manifest key `00 01` and first head key `01 10`. [Initialization](../sdks/go/direct/internal/store/store.go) checks the entire Keyspace for existing records. Removing the duplicate check would leave these collisions.
+
+Reserve a separate management range for the layout and index registrations. Validate the mapping from name to index ID and current epoch on open. Cache it for that history. Use a distinct prefix for each history. No index prefix may begin with another or overlap the management range.
+
+Include that prefix in all index keys, checks, mutations and publication keys. For a prefix `pfx`, restrict every index Scan, including empty checks and recovery, to `[pfx, nextPrefix(pfx))` using the exclusive upper bound in SL-12. Keep the bounds through pagination. Reject out-of-range responses. Scope cache entries and maintenance observations to that history. Check encoded size before submission and preserve one atomic publication.
+
+One option is a four-byte index handle mapped immutably to the index ID and full epoch. Reserve a finite upper bound, allocate a new handle on rebuild and reject exhaustion. This option keeps the compact block identity inside each new value. A normal Write can advance a head generation without changing the epoch. Initialize `ab` alongside `a`, reclaim `a` and confirm `ab` is unchanged. Ordinary reads and writes must require no extra storage lookup to resolve the prefix.
+
+### SL-NS-04 · Shared maintenance
+
+The current [subscription](../sdks/go/direct/notifications.go) treats a whole delivery as work for one index. In a shared Keyspace, that would let a pass for `a` acknowledge work for `ab`. Use one subscription per enabled Binding. Keep opt-in notifications per index. Use one replay Topic `searchlight-maintenance` with a single partition numbered zero and Group `searchlight-maintain` per such Keyspace. Configure bounded retention before Hitch bootstrap. Leave `retain_until_ack` off.
+
+Only a Write that changes visible state attaches one versioned marker with index ID and epoch to the first changed head in the final Apply. Never remove the marker on retry.
+
+- Verify every marker against its key and registered history. For `a, ab, a` run two maintenance passes. Acknowledge the entire delivery only after both succeed under a valid assignment lease. Never acknowledge an empty delivery, a failed pass or a stale epoch. Stop and report an invalid delivery. Never reset a Group automatically.
+- Use one outstanding delivery per subscription. Size it for the 30-second Hitch deadline including transport. Closing a stream does not release the assignment lease. Reopening cannot extend the delivery deadline. Use a distinct Hitch Consumer per replica and subscription. Keep it stable across worker changes. Resume from durable progress after takeover.
+- Use one SharedWorkerPool per process running maintenance. Adding a Namespace must add no dedicated worker, subscription reader, timer or connection. Rotate bounded receive opportunities fairly. Use rate-limited `Inspect` as a hint for disconnected targets. Preserve [startup, retry and reconciliation](maintenance.md#scheduling-and-recovery). Recheck every affected index after a gap. Retain observations across worker changes in one process. For age-based cleanup require an unchanged stage revision for at least ten minutes and keep the SL-17 guards. Restart begins a new observation.
+
+### SL-NS-05 · Initialize empty storage
+
+An operator provisions an empty Keyspace once for each Namespace. Reject a nonempty Keyspace on first initialization. Create the management records and register each index in an empty range under the declared format. Check absence in the same Apply that creates each record. If two operators race, only one can create the same registration. Recheck the complete declaration after an unknown outcome.
+
+Serving and maintenance open initialized indexes only. On restart, verify the registered histories, manifests, heads and allocators. A missing manifest fails readiness. Never create replacement data during open.
+
+For a rebuild within this format, fence writes, reconcile pending notifications and stop maintenance for the affected history. Preserve the latest state and version of each document ID, including tombstones. Verify the rebuilt index before activating a fresh epoch. Reject stale writes and cursors. A rebuild of `articles` leaves the epoch, data and results of `reviews` unchanged.
+
+### SL-NS-06 · Verification plan
+
+No implementation or proof of this target is claimed. Existing [evidence](verification.md) concerns the released contracts. Use the [Camp integration examples](https://github.com/anaregdesign/camp/blob/937d008a51b0f63c72fc5014b4fa1bbfb50dc9b0/docs/specification.md) for NS-01 through NS-04, NS-06 through NS-08, NS-10 and NS-12 through NS-14 with the two-component names above.
+
+Assume the application protects its service credentials and Hitch enforces its grants, atomic Apply and assignment leases.
+
+Model naming, disjoint ranges, delivery completion and recovery in Lean. Compare the same traces with Go, including the rejection cases above. Exercise standalone and hosted paths on Hitch Direct and Gateway. Verify that compatibility-only code is absent. Test fresh initialization, a concurrent registration and reopening the same histories. Test a disconnected target, partial failure, restart and replacement with fixed worker and connection limits. Measure storage calls, allocations, throughput and p95 and p99 latency with cold and warm reads, skewed writes and concurrent maintenance. The wire format, prefix encoding and performance thresholds remain open. Agree on limits before measuring.
