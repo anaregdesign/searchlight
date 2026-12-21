@@ -1,0 +1,52 @@
+# Operations and delivery
+
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) · [Service](specification.md) · [Storage](storage.md) · [Glossary](glossary.md) · [Verification](verification.md)
+
+These requirements govern the future service and its release process. The repository currently contains the specification and a small Lean model. It does not install containers, workflows or infrastructure.
+
+## SL-19 · Service and dependencies
+
+Use one root Go module `github.com/anaregdesign/searchlight` like [Whistle](https://github.com/anaregdesign/whistle/blob/64196fcb68df8bd37a732da5efbbc48d1e48c8e7/AGENTS.md). Release `sdk/`, generated bindings in `pb/` and `server/` together. A single version keeps analyzer and RPC changes coherent for initial adopters. [Flashlight](https://github.com/anaregdesign/flashlight/blob/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28/go.work) releases separate modules. Adopt its separation of commands, application logic and Hitch access.
+
+| Component | Responsibility |
+| --- | --- |
+| SDK and ConnectRPC adapter | Typed calls, status conversion, admission and transport. The SDK preserves uncertain Write outcomes |
+| Search core | Analysis, validation, version decisions, matching and ranking with no network dependency |
+| Storage adapter | Logical key encoding, guarded publication, directory traversal, streaming merge and reclamation through the public Hitch SDK |
+| Server | Serve RPCs. Keep disposable caches only. No persistent local volume |
+| Initializer and maintenance worker | Initialize an explicitly selected Keyspace, run merges, reclaim abandoned stages and perform operator-directed rebuilds. Do not require Whistle to schedule work |
+
+Start from Go 1.26.11, Connect v1.21.1, Protobuf Go v1.36.12 and Hitch SDK v0.15.1 as used by [Flashlight Server](https://github.com/anaregdesign/flashlight/blob/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28/server/go.mod) and [Whistle](https://github.com/anaregdesign/whistle/blob/64196fcb68df8bd37a732da5efbbc48d1e48c8e7/go.mod). Pin Unicode data independently of the compiler's default version. Update pins as a reviewed set with release evidence.
+
+Read typed `SEARCHLIGHT_*` environment settings and mounted files. Each binary has one purpose and rejects command-line arguments. Validate names, unique Keyspace assignments, field order, epoch, role grants and budgets before serving. Use mTLS with separate identities for callers and storage. Require explicit grants, verify peer names and reject unknown principals. Load keys and certificates from files. Never forward caller credentials to Hitch.
+
+Follow [Hitch's two access paths](https://github.com/anaregdesign/hitch/blob/v0.19.0/docs/adopting.md#choose-who-coordinates-transactions) and [Flashlight's integration matrix](https://github.com/anaregdesign/flashlight/blob/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28/.github/workflows/ci.yml#L85-L107). Select Direct for trusted deployments with coordinator credentials and access to all advertised Store origins. Select Gateway for a client identity with access only to Gateway. Choose explicitly with `SEARCHLIGHT_HITCH_MODE=direct` or `gateway`. Authorization, errors and search results must agree. Do not fall back between modes. Whistle's Direct-only setup is the smaller deployment.
+
+## SL-20 · Resource bounds and observability
+
+Set separate finite admission limits for Search, Write, other RPCs and maintenance. Require bounded deadlines, a shared byte budget for caches, a separate working-memory budget, and explicit caps on concurrent Hitch calls and in-flight bytes. Reserve capacity before decoding, including input expansion, buffers, heaps, merge streams and results. Release it on success, rejection, cancellation and drain. A saturated pool or unserviceable allocation returns `RESOURCE_EXHAUSTED`. Never silently drop terms, partitions or hits. A cache miss must preserve results. A maintenance worker must have independent resources to make progress when a partition is full.
+
+Start with 32 KiB target blocks, 64 KiB maximum, and no more than 48 blocks per group as in SL-11. These are layout choices. Calibrate process budgets and deadlines on the intended workload before deployment. No production throughput, memory or latency guarantee follows from the chosen sizes.
+
+Follow [Whistle's probes](https://github.com/anaregdesign/whistle/blob/64196fcb68df8bd37a732da5efbbc48d1e48c8e7/docs/configuration.md#operations). Restrict probe access to the deployment network. `/livez` reports HTTP 204 while the process can answer. `/readyz` requires a reachable Hitch deployment, compatible registered indexes and no drain. Return 204 when ready and 503 otherwise. Readiness is a bounded check of control records and connectivity, never a full scan of postings. Stop admission before shutdown, finish or cancel work by deadline and preserve unknown outcomes.
+
+Protect `/metrics` separately. Expose Prometheus counts and latency by operation and outcome, admission failures, in-flight bytes, cache usage, blocks and bytes read, run counts, stage age, merge backlog, rejected generations, write conflicts and uncertain outcomes. Alert on sustained backlog, storage exhaustion and any integrity failure. Exclude query text, fields, document IDs, credentials and cursors from labels and logs. Monitor Store disk, replication and physical reclamation through Hitch.
+
+## SL-21 · Pull requests and CI
+
+Track changes in GitHub Issues. Check parallel work, branch from updated `main`, link the Issue in the pull request and review changes to requirements, glossary, Lean claims and acceptance cases together. Do not reuse retired requirement IDs.
+
+Use [Whistle CI](https://github.com/anaregdesign/whistle/blob/64196fcb68df8bd37a732da5efbbc48d1e48c8e7/.github/workflows/ci.yml) and [Flashlight's audit checks](https://github.com/anaregdesign/flashlight/blob/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28/.github/workflows/ci.yml#L178-L199) as templates. Require the following before a service release. On pull requests to main, pushes to main and reusable release checks, pin Actions by full commit, verify downloaded tools and use read-only repository permissions by default.
+
+1. Run Buf 1.72.0 lint, format and isolated generation diff. With `GOWORK=off` and `GOTOOLCHAIN=local`, check `go mod tidy -diff`, `go mod verify`, `go vet ./...`, `go test -race ./...` and `go build ./...`.
+2. Pin Lean 4.36.0 as in [Whistle](https://github.com/anaregdesign/whistle/blob/64196fcb68df8bd37a732da5efbbc48d1e48c8e7/formal/lean-toolchain). Run Lake build, kernel replay, declaration and axiom audits with warnings as errors, glossary checks and deliberate negative tests. Compare independent Lean traces and production Go paths. Fail on missing or duplicate cases.
+3. Build the image and run `scripts/check-hitch.sh` against three disposable Stores in both modes. Use isolated networks, grants, volumes and credentials. In Gateway mode deny direct Store access to Searchlight. Exercise fresh setup, multi-Server visibility, restart and the cases in [Verification](verification.md). Always clean up owned fixtures. Functional workload checks run in CI. Time and capacity comparisons need controlled hosts.
+4. Test the packaged Helm chart on kind for chart changes and releases. Verify initialization, install, upgrade, drain, persistent Stores, mode-specific networking and refusal of incompatible data.
+
+## SL-22 · Delivery and compatibility
+
+Use a multi-stage [Whistle-style Dockerfile](https://github.com/anaregdesign/whistle/blob/64196fcb68df8bd37a732da5efbbc48d1e48c8e7/Dockerfile) with a digest-pinned builder, `CGO_ENABLED=0`, scratch runtime, CA roots, dependency notices and non-root `65532:65532`. Serve privately on port 8080. Provide Compose for local use. Follow [Flashlight's Helm packaging](https://github.com/anaregdesign/flashlight/blob/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28/deploy/helm/README.md) for Kubernetes. Keep Searchlight replicas stateless, run explicit initialization Jobs and place the three persistent Stores on distinct nodes. Support connecting to an existing authorized Hitch deployment with isolated Keyspaces.
+
+Follow the [Whistle release sequence](https://github.com/anaregdesign/whistle/blob/64196fcb68df8bd37a732da5efbbc48d1e48c8e7/.github/workflows/release.yml). Check that a stable root tag `vX.Y.Z` identifies the exact triggering commit reachable from main. Rerun CI, install the tagged SDK and binary from a fresh module, and verify module origin and version. Publish the image to `ghcr.io/anaregdesign/searchlight` for `linux/amd64` and `linux/arm64`. Verify the tag and platform digests, rerun the integration suite by digest, then publish the GitHub Release. Grant write permissions only to the relevant publication jobs. Publish a separately versioned OCI chart under `chart/vX.Y.Z` after verifying the service image and dependencies.
+
+During v0, including patch releases, no backward compatibility is guaranteed. Evolve `searchlight.v1` in place. Record the format, analyzer, Unicode data, ranking rules, dependency pins, upgrade and recovery procedure in release notes. Reject unknown formats and incompatible deployments. Use SL-18 for breaking changes. A successful tag build alone does not qualify a deployment.

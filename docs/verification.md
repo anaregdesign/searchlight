@@ -1,0 +1,75 @@
+# Verification record and acceptance cases
+
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) · [Service](specification.md) · [Storage](storage.md) · [Operations](operations.md) · [Glossary](glossary.md)
+
+This record starts from [cba435f](https://github.com/anaregdesign/searchlight/commit/cba435f3dc3a12a25a2bfcbcbd43cb2b6283eca2). Run the checks against the model in the same checkout as these documents. Each row below is an acceptance criterion for the service. Entries in the evidence section specify the smaller subset already checked.
+
+## Evidence
+
+**Proven** in [Lean 4.36.0](../formal/Searchlight.lean) with the [signature and dependency audit](../formal/Verify.lean).
+
+| Requirement | Theorem | Scope and assumptions |
+| --- | --- | --- |
+| SL-14 | `Searchlight.frequency` | For one term and document ID, the initial membership bit plus the sum of signed deltas equals the final bit for every finite Boolean history, including an empty history |
+| SL-14 | `Searchlight.membership` | Folding the emitted full postings and removals in publication order yields that same final membership |
+| SL-11, SL-15 | `Searchlight.stagingBudget` | For at most 48 blocks, two operations per block and two for the stage fit within 98 and hence 128 |
+| SL-12, SL-15 | `Searchlight.publicationBudget` | For at most 16 observed partitions with changed partitions a subset, the publication count fits within 64 and hence 128 |
+
+```sh
+cd formal
+lake build
+lake env leanchecker Searchlight
+lake env lean -DwarningAsError=true Verify.lean
+```
+
+The build, kernel replay and audit passed. The audit inspected 13 theorem declarations including generated ones. The four named theorems use only subsets of `propext`, `Classical.choice` and `Quot.sound`. Four isolated mutations broke their respective proofs. They set the deletion delta to zero, dropped a removal, allowed 64 blocks or allowed 17 partitions. The audit also rejected two changes independently, replacing a required theorem with a definition and adding an unused axiom.
+
+**Tested** at the specification level only. Recalculation of the four scores in SL-09 with 80-digit decimal logarithms and rational weights gave the listed integers. For example the first two weights are `88/73` and `1`. The row-size arithmetic in SL-11 follows the linked source layouts. No Searchlight executable exists to test.
+
+Two additional finite checks used temporary independent calculations.
+
+- **SL-06–SL-08.** Twenty inputs matched the expected query terms using Unicode 17.0.0 Scripts, ScriptExtensions, CaseFolding, Python `unicodedata2` 17.0.0 and `regex` 2026.12.10 for breaks. Use the 12 individual inputs in the SL-07 table, plus composed `Café`, `STRASSE`, `cafe`, `GO`, `東京 京駅`, `東京駅, GO`, `go go` and the 31-accent sequence below. Full Unicode conformance remains open.
+- **SL-14, SL-17.** For one term and one ID, enumerate all histories of length 2 through 7 over absent, one occurrence and two occurrences, starting absent. For each contiguous slice of at least two changes, keep its last emitted entry and sum its signed changes. Drop a removal only when the slice begins at the first change. In all 59,868 cases the resolved frequency equaled the final occurrence count and the delta sum equaled its presence bit. This check does not cover positions or competing writes.
+
+**Assumed** for SL-01–SL-05 and SL-11–SL-20 are trusted service identities, an exclusive Keyspace, correct source versions, fresh epochs, intact immutable references and the public Hitch v0.19.0 read and commit contracts. Check the selected [SDK implementation](https://github.com/anaregdesign/hitch/blob/v0.19.0/sdk/internal/kv/read.go#L33-L89) when changing pins. Safe progress needs a reachable quorum, fair scheduling, bounded contention and time and disk capacity for a merge. Safety must survive a worker stopping between any two calls.
+
+**Unverified** for every row is production conformance. The model has no text, encoded bytes, concurrency, disk, networking or service implementation. Its Boolean history assumes the right old and new states in publication order. It cannot prove the analyzer, numeric ranking, multi-ID statistics, stage protocol or recovery. No production CI, benchmark, release or cumulative verification level is claimed.
+
+## Acceptance matrix
+
+Read a semantically valid input as having the right identity, grants, epoch and sufficient capacity unless the row changes them. Each observation applies through any Server. Preserve identifiers when moving a case into tests.
+
+| ID | Success or boundary | Rejection or counterexample |
+| --- | --- | --- |
+| SL-01 | Write and search with just Searchlight and Hitch. With a connector, withhold a hit stale at the source | No direct reads from Flashlight storage. Whistle redelivery of version 8 cannot undo delete 9 |
+| SL-02 | Same ID in two indexes, different contents. Search reports each independently | A reader cannot Write. Reject a stale epoch before touching a new history |
+| SL-03 | Accept 32 distinct changes and exactly 8,192 units in a valid put | Reject 33 changes, 8,193 units, duplicate IDs, invalid UTF-8 and a 257-byte term without changing any document |
+| SL-04 | Put version 3 twice, delete 4 twice, then recreate at 5. Count one live document | Equal version with a different field name conflicts. Batch containing a stale member changes no other member |
+| SL-05 | Lose a publication reply, retry identical content through a second Server, observe one effect | An early miss does not prove rollback. After supersession do not certify the first request from current state |
+| SL-06 | Run the multilingual examples, Unicode normalization and break test files for 17.0.0. Preserve 31 combining acute accents after `q` | No inserted U+034F. No language-specific folding of `I` to `ı` |
+| SL-07 | `京` finds `東京駅`. `京駅` selects only its bigram. Repetition produces one posting with all positions | `東京駅` fails on `東京 京駅`. A zero-unit query fails even in an empty index |
+| SL-08 | `go go` as a phrase requires two consecutive occurrences. ANY accepts one satisfied atom | A title and body cannot form a phrase. Matching just one pair of a longer atom does not satisfy ANY |
+| SL-09 | Reproduce all three rows of the worked search with one and several partitions. Empty or all-zero lengths return no hits | With `N = df = 1,000,000,000` the rounded weight `I` is zero. Keep matching IDs. A zero denominator must never be evaluated |
+| SL-10 | Equal scores for `A` and `a`, size 1, merge between pages. Return `A` then `a` once each | Reject a changed query or principal. A state-changing Write invalidates continuation. An identical replay preserves it. Test 4 KiB of text including trailing spaces |
+| SL-11 | Group 48 maximum blocks under the encoded cap. Follow an empty Scan page with a token | Do not put 64 maximum blocks plus framing in a 4 MiB reply. A failed page never means end of range |
+| SL-12 | Initialize 16 partitions and repeat with identical configuration. Split a shard inside a partition | Reject duplicate Keyspaces, foreign data and an exhausted counter. No new publication order from allocation order |
+| SL-13 | Locate a rare term using directories beside a list spanning three blocks. Round-trip original fields | Reject a repeated range, truncated block, digest mismatch or missing required child. Do not scan unrelated documents |
+| SL-14 | Replace `go` by `go home`, then delete. Check length, version, frequency and positions against fresh analysis | A zero frequency change must not discard the replacement. A stale posting must not reappear |
+| SL-15 | Stage a 1,000-term document. Pause before publication. Observers see the complete old state, then the complete new state | Two writers observe the same head. Only one guarded transition wins. A lost allocation reply gives no right to write the competing stage |
+| SL-16 | Compare global results to an exhaustive scan of the same logical documents during partition changes | Interleave old and new heads or lose an immutable block. Restart safely or fail the request without partial hits |
+| SL-17 | Merge non-prefix runs containing a delete. Revoke an abandoned stage. Interrupt and resume reclamation | Dropping a removal over an older run must fail comparison. Late block insertion after retirement must fail its guard |
+| SL-18 | Restore in isolation and reconcile source changes, including a deleted ID. Reopen under a fresh epoch | A source delete pending before the backup cut must be reconciled. Refuse incomplete recovery, stale clients and incompatible analyzers |
+| SL-19 | Direct and Gateway return identical results with separate grants and no local persistent volume | Unknown identities, invalid startup configuration and a Gateway deployment requiring Store access fail checks |
+| SL-20 | During a Hitch outage liveness stays 204 and readiness becomes 503. After drain all reservations are released | Saturate Search and verify bounded rejection, continued maintenance and no sensitive log fields |
+| SL-21 | Run a clean build, bindings comparison, proof audit, differential and integration checks at one commit | An obsolete binding, a hidden assumption or a missing trace fails the relevant job |
+| SL-22 | Install the exact module tag and test the published image by digest on a fresh fixture | Stop on wrong commit, missing architecture, incompatible format or failed chart upgrade |
+
+## Planned verification by risk
+
+1. **Level 0** covers the complete matrix with ordinary Go tests, SDK examples and deployment smoke tests.
+2. **Level 1** adds exact byte, count, position, arithmetic, comparator and status boundaries. Check integer rounding against a high-precision oracle with tie cases and worst-case products. Compare the analyzer against pinned [normalization](https://www.unicode.org/Public/17.0.0/ucd/NormalizationTest.txt), [grapheme](https://www.unicode.org/Public/17.0.0/ucd/auxiliary/GraphemeBreakTest.txt) and [word](https://www.unicode.org/Public/17.0.0/ucd/auxiliary/WordBreakTest.txt) data before testing the mixed-script rules.
+3. **Level 2** adds a reachable initial state and transitions for writes, retries, stage progress, publication, merge and retirement. Prove that visible roots are sealed, versions never regress, a rejection preserves the logical map, and a merge preserves hits, positions and global statistics. Exhibit transitions that succeed as well as ones that fail.
+4. **Level 3** adds differential traces for SL-02–SL-18. Use an independent map of latest states, enumerate live documents and score them directly. Compare exact ordered hits, versions, errors, cursors and statistics against the Go implementation. Mutate tie order, drop removals and use local frequency deliberately. Require every mutation to be detected.
+5. **Level 4** adds real concurrency, partitions and recovery for SL-04–SL-05 and SL-11–SL-20. Run both SDK modes on three Stores. Interrupt before and after each Apply, race retirement and publication, split a shard, lose a reply, restart a Server and restore a backup. Check for the same complete read point or an explicit error. Finite traces do not prove eventual progress.
+
+For storage qualification, compare packed blocks with one-record-per-posting fixtures using identical documents, term frequencies, query mix, write batch sizes and Store settings. Include cold and warm reads, high-frequency single characters, rare terms, long text, replacement and deletion churn. Vary partition count and block target separately. Report documents, distinct terms, postings, logical and encoded bytes, SDK calls, 1PC and 2PC counts, latency percentiles, peak memory, disk amplification and merge backlog. Recheck results against the oracle before accepting performance numbers. Set production limits from measurements on the intended topology.

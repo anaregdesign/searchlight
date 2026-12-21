@@ -1,0 +1,145 @@
+# Searchlight service contract
+
+An authorized application writes a versioned copy of text. Once that write succeeds, a fresh search through any Server sees the change or a later one. A result contains ranked document IDs and versions. The application can check them against the source before displaying content.
+
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the scope. The baseline is `main` at [cba435f](https://github.com/anaregdesign/searchlight/commit/cba435f3dc3a12a25a2bfcbcbd43cb2b6283eca2), which contains only the project name. This is the initial normative design. [Storage](storage.md) and [Operations](operations.md) continue the requirements. [Glossary](glossary.md) defines the shared vocabulary. [Verification](verification.md) separates planned checks from evidence.
+
+## SL-01 · Who owns each decision
+
+| Owner | Responsible for | Boundary |
+| --- | --- | --- |
+| Application or its connector | Select visible fields, supply document IDs and versions, propagate deletes, reconcile gaps and authorize users | Owns freshness between systems and the final access check |
+| [Flashlight](https://github.com/anaregdesign/flashlight/blob/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28/docs/database-design.md) | Optional authoritative documents, transactions, structured queries and change feed | No dependency on Searchlight to commit. No sharing of Keyspaces, internal indexes or transaction state |
+| Searchlight | Searchable copies, analyzer, inverted index, ranking, access to an entire index, publication, merge and rebuild | No authoritative business records, identity service, general message delivery or cross-service transaction |
+| [Whistle](https://github.com/anaregdesign/whistle/blob/64196fcb68df8bd37a732da5efbbc48d1e48c8e7/README.md) | Optional delivery, retries and dead letters for integration work | A delivery acknowledgement alone says nothing about search visibility |
+| [Flint](https://github.com/anaregdesign/flint/blob/123c7659a7c0d1a9cf0218d53d7315f406e97bd9/README.md) | Optional OpenID Connect sign-in for the application | An end-user identity confers no Searchlight access by itself |
+| [Hitch](https://github.com/anaregdesign/hitch/blob/v0.19.0/docs/adopting.md) | Keyspaces, ordered reads, guarded atomic writes, replication, shard placement and cluster backup | Has no knowledge of terms, statistics or document versions |
+| [Tarp](https://github.com/anaregdesign/tarp/blob/v0.26.1/docs/format.md) | Local DATA records, B+tree, physical compaction and file recovery inside each Store | Searchlight never opens these files, imports Tarp or schedules a physical sort |
+
+The direct path is application → Searchlight → Hitch SDK → Stores. No other service participates. In an optional integration, a source transaction can record pending work alongside a change. A connector reads committed work, calls Write and acknowledges the work only after confirmed success or verified supersession. It reconciles ambiguous results under SL-05. It must repair gaps from the source. A delivery attempt number or a timestamp that can repeat after recreation is unsafe as a version.
+
+**Example.** Flashlight deletes article `a` at application version 9 while Searchlight still returns version 8. The application withholds the hit when the source is missing, newer or inaccessible. After Write accepts the delete, Searchlight excludes `a` and its statistics. A delayed version 8 cannot restore it. Keep audiences with different visibility in separate indexes if even IDs, ranks or counts are sensitive. Filtering hits after ranking cannot provide isolated statistics or a complete authorized top page.
+
+## SL-02 · Routing and isolation
+
+An operator registers each index name against a distinct, exclusively owned Keyspace. Issue a fresh, never-reused epoch for each initialization. Names match `^[a-z][a-z0-9_-]{0,62}$`. No implicit index, wildcard grant or cross-index query exists. An authorized **reader** can read all text and hits in the index. A **writer** can write and inspect versions through the same Get operation and therefore needs permission to read the text too. An **operator** initializes and maintains data through separate tooling. Grants are explicit per index and role.
+
+The public interface uses unary ConnectRPC with binary Protobuf in `searchlight.v1`. Every request contains `index`. DescribeIndex returns the 16-byte epoch, sorted field names, analyzer identifier and limits. All other requests must include that epoch. The Server checks identity and grants before revealing index existence. Reject an ungranted request with `PERMISSION_DENIED`, a granted but unregistered name with `NOT_FOUND` and a different epoch with `FAILED_PRECONDITION`. Never redirect an old request to a new history.
+
+| RPC | Input beyond routing | Successful result |
+| --- | --- | --- |
+| `DescribeIndex` | None | Current contract for that index |
+| `Write` | Ordered list of changes | Empty acknowledgement for the whole batch |
+| `Get` | Document ID | Latest version and either original named text or a tombstone. An unseen ID returns `NOT_FOUND` |
+| `Analyze` | Query text | Ordered atoms with unit widths and ordered query terms including repeats, before scoring |
+| `Search` | Query text, mode, optional page size and cursor | Ordered hits `(document ID, version, score_nanos)` and an optional next cursor. No source text or total count |
+
+A reader can call all operations except Write. A writer also has reader access. Operator status alone grants no public RPCs. A failed authentication ends the connection or returns `UNAUTHENTICATED`. Access to Hitch is restricted separately.
+
+## SL-03 · Input and bounds
+
+Ranges include both endpoints. KiB and MiB are powers of 1024. Measure text in UTF-8 bytes before analysis unless stated otherwise. Treat invalid UTF-8, missing required values, unknown fields in the application schema, repeated names or IDs, invalid variants and out-of-range scalar controls as `INVALID_ARGUMENT`. Enforce uniqueness before constructing maps. Oversize byte strings, lists, analyzed output or encoded messages return `RESOURCE_EXHAUSTED`. Never truncate.
+
+| Object | Contract |
+| --- | --- |
+| Index schema | 1–16 distinct field names matching the index name grammar, in unsigned byte order |
+| Document ID | 1–128 ASCII bytes matching `^[A-Za-z0-9._~-]+$`. No folding or rewriting |
+| Change | Document ID, version in 1…2⁶⁴−1, and exactly one of put or delete |
+| Put | 1–16 distinct declared fields, at most 48 KiB of original text in total and 8,192 units in total. Omitted fields disappear. Empty strings and zero-unit documents are valid |
+| Delete | No fields. Retains the version even for an unseen ID |
+| Write | 1–32 changes to distinct IDs. Each request and response for every RPC fits 4 MiB encoded before framing |
+| Analyze and Search | At most 4 KiB of query text and 64 units before deduplication. Zero units give `INVALID_ARGUMENT` |
+| Term | At most 256 UTF-8 bytes after normalization, excluding the kind. Check all emitted terms, including adjacent pairs |
+| Page | Omitted size means 20. Explicit sizes are 1–100. Cursor at most 4 KiB |
+
+## SL-04 · Replacement and deletion
+
+Start with no versions. Compare each incoming version with the highest retained version for its document ID at the same read point. Compare the sorted sequences of (field name, original UTF-8 bytes) element by element, including field presence and boundaries. A change in case can be a different put even when analysis agrees.
+
+| Input | Decision |
+| --- | --- |
+| Unseen ID or greater version | Install the entire new state, removing prior contributions |
+| Equal version and identical operation and content | Accept without changing state |
+| Equal version with different content or operation | Reject with `ALREADY_EXISTS` |
+| Lower version, including a put before a newer tombstone | Reject with `FAILED_PRECONDITION` |
+
+Validate syntax and size before state comparisons. For several version failures report the first in input order. Reject the **whole** batch on any failure. Validate all affected heads, including unchanged members, at publication. A wholly identical batch succeeds at its read point. Competing writers re-evaluate after a confirmed conflict or return `ABORTED`. No change is visible while building. An accepted update never requires an asynchronous refresh.
+
+## SL-05 · Failures and retries
+
+An unavailable dependency gives `UNAVAILABLE`. An expired deadline gives `DEADLINE_EXCEEDED`. Cancellation gives `CANCELLED`. A lost reply or interruption after submission can leave an unknown outcome even if no error detail arrives. Attach `CommitOutcomeUnknown` when the Server knows publication is uncertain. Never turn uncertainty into a definite rejection.
+
+Keep the exact batch and epoch. Get can confirm that an intended state is present or superseded. A miss or an older version proves no failure while a publication can still settle. Retry the **same logical Write** through fresh validation with the same versions. Never replay a raw Hitch Apply blindly. An identical retry has no additional effect. A newer version can cause a retry to fail even if the original succeeded. Inspect every member before acknowledging upstream work. Repair any remaining gap using an authoritative source change. This API reports desired state and does not certify historical execution of a particular request.
+
+## SL-06 · Multilingual analysis
+
+The fixed analyzer `mixed-1` handles mixed text without a language hint. Indexing, Analyze, Search, merge validation and rebuild use identical tables and rules.
+
+1. Use Unicode 17.0.0. Apply [NFKC](https://www.unicode.org/reports/tr15/tr15-57.html), full default [case folding](https://www.unicode.org/Public/17.0.0/ucd/CaseFolding.txt) (C and F mappings, no Turkic override), then NFKC again to each whole field or query. No stream-safe insertion of U+034F. Preserve the original field bytes for Get. No accent stripping, stemming, dictionary, stop list, transliteration or language detection.
+2. Form [default extended grapheme clusters](https://www.unicode.org/reports/tr29/tr29-47.html). For each cluster find its first code point in Unicode General_Category Letter or Number. The segmentation set contains Han, Hiragana, Katakana, Hangul, Thai, Lao, Khmer and Myanmar. Mark the cluster if that code point exists and either its Script belongs to the set or its nonempty [Script_Extensions](https://www.unicode.org/Public/17.0.0/ucd/ScriptExtensions.txt) lies wholly within the set. Use the Unicode default of Script for unlisted code points.
+3. Within a maximal consecutive marked sequence, retain one unit per cluster. Within each maximal unmarked span apply the same [UAX #29 default word boundaries](https://www.unicode.org/reports/tr29/tr29-47.html) independently, without locale tailoring. Retain each resulting span containing a Letter or Number as one word unit. Discard other spans. This preserves marks within a word. Punctuation can end a marked sequence and never creates a unit on its own.
+4. Assign consecutive positions separately per field, starting at zero. No position gap for discarded spans. Never concatenate fields. The length of a document is its number of units across fields.
+
+## SL-07 · Terms and positions
+
+Each retained word yields one word term (`W`). A marked sequence yields one unigram (`U`) at each position and one bigram (`B`) at the start of each adjacent pair. Store the concatenated UTF-8 bytes of the pair. Keep the kind in the key. Do not form a pair across a sequence boundary. Store a single posting per distinct term and document ID, with all its field numbers and positions.
+
+A query atom is one retained word or one maximal marked sequence. A word needs its word term. A one-unit marked atom needs its unigram. A longer marked atom needs **only its ordered bigrams**, at successive positions in one field. This both supports a one-character search inside a longer string and prevents double counting its unigrams. The two units of a bigram overlap the next pair by one unit.
+
+| Input | Query terms in order | Consequence |
+| --- | --- | --- |
+| `Ｇｏ東京駅` | `W/go`, then `B/東京 B/京駅` | Two atoms. The second has width 3 |
+| `京` | `U/京` | Matches inside `東京駅` |
+| `中文`, `서울역`, `ไทย` | `B/中文` · `B/서울 B/울역` · `B/ไท B/ทย` | Adjacent clusters, independent examples |
+| `コーヒー` | `B/コー B/ーヒ B/ヒー` | Prolonged sound mark stays in the sequence |
+| `пʼять` | `W/пʼять` | U+02BC also appears in other scripts. It does not split the Ukrainian word |
+| `Straße`, `Cafe` + U+0301 | `W/strasse` · `W/café` | Matches `STRASSE` and `Café` respectively. Plain `cafe` differs |
+| `Привет العربية नमस्ते` | `W/привет W/العربية W/नमस्ते` | No translation or linguistic expansion |
+| `İ I ı` | `W/i̇ W/i W/ı` | Default folding preserves the combining dot on the first result |
+| `👩‍🚀 !!!` | Empty | Valid field, rejected query |
+
+## SL-08 · Matching
+
+Treat text literally. Quotes and minus signs do not introduce operators. Omitted mode means `ALL`. Reject other unrecognized modes. A missing term makes its atom fail.
+
+- `ALL` requires every atom somewhere in the document, possibly in different fields. Duplicate atoms may reuse an occurrence.
+- `ANY` requires at least one **complete** atom.
+- `PHRASE` requires all atoms in order in one field. The next start equals the previous start plus its width in units, including for repeated atoms.
+
+For example, `東京 京駅` contains both pairs but fails the single atom `東京駅`. A title `東京駅` and body `go` satisfy `ALL` for `東京駅 go` but fail `PHRASE`. The same query in `東京駅, GO` succeeds under `PHRASE`. A single `go` matches `go go` under `ALL` and fails under `PHRASE`.
+
+## SL-09 · Exact BM25 ranking
+
+Use one read point across the entire index. Fields have equal weight. Pool occurrences across them for scoring. Let `N` be the live document count including zero-unit documents, `dl` a document's length and `S` the sum of live lengths. For term `t`, `df` counts live documents containing it and `tf` counts occurrences in the candidate. Both precede query filtering. Missing terms contribute zero. When `N = 0` or `S = 0`, return no hits without dividing.
+
+For each match take the union of the distinct query terms of its **satisfied atoms**. Repeated query terms contribute once. Count all document occurrences of each such term. In `ANY`, a partial match of another atom adds no new terms. The parameters and positive logarithmic weight follow the [BM25Similarity convention](https://lucene.apache.org/core/9_12_1/core/org/apache/lucene/search/similarities/BM25Similarity.html). Searchlight fixes its own length, rounding and score scale.
+
+```text
+k1 = 1.2     b = 0.75     avgdl = S / N
+idf = ln(1 + (N - df + 0.5) / (df + 0.5))
+weight = tf * (k1 + 1) / (tf + k1 * (1 - b + b * dl / avgdl))
+
+I = roundEven(1_000_000_000 * ln((2*N + 2) / (2*df + 1)))
+contribution = roundEven(I * 22 * tf * S / (10 * tf * S + 3 * S + 9 * dl * N))
+score_nanos = sum(contribution)
+```
+
+The last three lines define the wire result. Round to nearest integer, ties to even, at exactly the two indicated points. Resolve the natural logarithm to unambiguous rounding, increasing precision when necessary. Use exact integer intermediates after rounding `I`. Given `N < 2^36`, `S < 2^49`, `tf ≤ 8192` and `I < 2^35`, unsigned 128-bit arithmetic suffices. A 64-bit product can overflow. No floating tolerance in ordering. The score is unsigned 64-bit. With fewer than 2³⁶ live IDs, at most 64 query terms and weight below 2.2, the sum fits. Even if every contribution rounds to zero, return the match. Reject impossible statistics as `DATA_LOSS`. Use no partition-local ranking weights.
+
+### Worked search for `GO`
+
+Put `a = 猫 go go`, `b = go 赤`, `c = 犬` at version 1. Then replace `a` with `猫` at version 2 and delete `c` at version 2. The first row has `avgdl = 2` and `I = 470003629`. The shorter document's score changes even when its own text stays fixed.
+
+| After | N | S | df for `W/go` | Hits in order, with score_nanos |
+| --- | ---: | ---: | ---: | --- |
+| Initial puts | 3 | 6 | 2 | `a 566579717`, `b 470003629` |
+| Replacement | 3 | 4 | 1 | `b 814273342` |
+| Delete | 2 | 3 | 1 | `b 609969519` |
+
+## SL-10 · Ordering and pagination
+
+Sort by descending score, then ascending document ID in unsigned byte order. Return up to the page size and issue a cursor only if another match exists. A cursor resumes strictly after the last returned pair. Use a bounded heap of page size plus one, applying the cursor predicate before admission. No approximate or partial page is allowed.
+
+Authenticate the opaque cursor using a shared Server key. Resend query text on each call. Include its bytes and the authenticated principal as length-prefixed external inputs to authentication so a 4 KiB query still fits the cursor contract. Bind format, epoch, index, principal, exact query bytes, effective mode and page size, all partition generations, last score and last document ID. Recheck access on each call. Reject a malformed, tampered or mismatched cursor with `INVALID_ARGUMENT`. A stale request epoch or an authentic cursor for the same request with an older epoch or generation gives `FAILED_PRECONDITION` and requires a fresh search. A merge or identical replay alone preserves the cursor. A retired signing key invalidates its cursors. Do not expose Hitch continuation tokens.
+
+The initial scope excludes field boosts, structured filters, snippets, wildcard or fuzzy expansion, semantic vectors, automatic ingestion and cross-index ranking. Changes to analysis or ranking require a new epoch.
