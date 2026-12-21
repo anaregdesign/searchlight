@@ -286,3 +286,15 @@ requireandverifyclientcert roll rt servemux shares signals sl-host-01 sl-host-02
 sl-host-04 sl-host-05 sl-host-06 stopped stripprefix testhostedserver testleanhostingruntime
 testleanhostingsettings testproberetryanddrain testproducttrust testsharedlistener third
 treating
+acknowledge acknowledgment after_pass atomically bootstrap cad cancels check-maintenance coalesce
+coalesced compact completing confirmation constrain corruption dd delivered deliveries discovery due
+durable enables enabling everywhere executions expiry frame further hints hosted idle infers
+loadmaintenance loses maintenance_events marker milliseconds missed monotonic notification
+notifications offered one-shot openmaintenance participating passes periodic permanent polling
+postpone provisioning publisher publishers receiving reclaims reconnect reduce responsive restores
+retention retention_bytes retention_millis roles rollout runworkers scheduled searchlight-maintenance
+shorten silent sl-evt-01 sl-evt-02 sl-evt-03 sleeping staging stall subscription subscriptions
+testclosejoinsworker testdeliverycoalescesandconfirmsonlysuccess testexpiryandreplacement
+testleanmaintenance testleanstagedeadline testmaintenanceconfiguration
+testnotifyisolatedreconciliation testpublicationfailurecannotdowngrade testtransactionalnotification
+topic transient unbounded visits wakes wakeups

@@ -203,7 +203,10 @@ mounts=()
 for role in writer reader metrics sibling-writer sibling-metrics; do
     mounts+=(--volume "$SEARCHLIGHT_TEST_DIR/$role:/$role:ro")
 done
-compose run --rm --no-deps --entrypoint /hosting \
+# Only this consumer enables notifications. The standalone replicas exercise
+# mixed deployments with ordinary writers and the polling maintenance command.
+event_indexes=$(compose config --format json | jq -cer '.services.initialize.environment.SEARCHLIGHT_INDEXES | fromjson | map(.maintenance_events=true)')
+compose run --rm --no-deps --entrypoint /hosting --env "SEARCHLIGHT_INDEXES=$event_indexes" \
     --volume "$work/hosting:/hosting:ro" "${mounts[@]}" \
     --volume "$SEARCHLIGHT_TEST_DIR/server:/tls:ro" \
     --volume "$SEARCHLIGHT_TEST_DIR/cursor-key:/cursor-key:ro" \

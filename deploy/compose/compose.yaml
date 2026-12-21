@@ -6,6 +6,11 @@ x-store: &store
 x-store-env: &store-env
   HITCH_STORE_SEEDS: *seeds
   HITCH_STORE_KEYSPACE_GRANTS: coordinator/searchlight=articles,coordinator/searchlight=secondary,coordinator/searchlight=rebuilt
+  HITCH_STORE_MESSAGING: >-
+    [{"keyspace":"articles","id":"searchlight-maintenance","partitions":1,"publishers":["searchlight"],
+      "groups":{"searchlight-maintain":["searchlight"]},"retention_bytes":1048576,"retention_millis":3600000},
+     {"keyspace":"secondary","id":"searchlight-maintenance","partitions":1,"publishers":["searchlight"],
+      "groups":{"searchlight-maintain":["searchlight"]},"retention_bytes":1048576,"retention_millis":3600000}]
   HITCH_STORE_BOOTSTRAP: "true"
   HITCH_CLUSTER_INCARNATION: "${INCARNATION:?}"
   HITCH_STORE_DATA_DIR: /var/lib/hitch

@@ -1,5 +1,10 @@
 # Changes
 
+## Direct SDK and Server v0.7.0
+
+- [Enable maintenance notifications](docs/maintenance.md) per index after provisioning Hitch. Existing registrations keep polling. Update all loaders before enabling notifications.
+- Open maintenance through the hosting package. Run the worker separately from the foreground service. Both the worker and the standalone command reconcile missed events.
+
 ## Direct SDK and Server v0.6.0
 
 - [Share an HTTPS listener](docs/hosting.md) through `server/hosting`. Configure Searchlight independently of the host address and serving key. The package verifies Searchlight client trust on every RPC and scrape.

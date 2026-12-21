@@ -19,6 +19,9 @@ type Index struct {
 	Partitions int      `json:"partitions"`
 	Readers    []string `json:"readers"`
 	Writers    []string `json:"writers"`
+	// MaintenanceEvents requires a dedicated Hitch Topic and Group. It
+	// affects notification delivery only and is absent from the manifest.
+	MaintenanceEvents bool `json:"maintenance_events,omitempty"`
 }
 
 func validGrants(uris []string) bool {

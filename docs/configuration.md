@@ -22,6 +22,10 @@ SEARCHLIGHT_HITCH_ENDPOINT=https://gateway:8443
 
 An empty value is an error for a setting in scope, including the prohibited route. Omit optional settings to use their defaults. Each listener needs a numeric port from 1 through 65535. For rollback, restore the previous binary and its matching environment together. These changes require no index rebuild.
 
+## Maintenance settings
+
+See [maintenance notifications](maintenance.md) for the optional `maintenance_events` field on each index. It defaults to false. Only enable it after provisioning the Topic and Group in the dedicated Keyspace. Hosted maintenance reads the Hitch route, credentials and `SEARCHLIGHT_INDEXES` only.
+
 ## Command settings
 
 The [schema](../server/internal/config/schema.go) declares the settings below. The host reads them once at startup, checks registrations and the selected route, then loads mounted files. Keep CA bundles, private keys and credentials separate for incoming requests and Hitch. Restrict each file to its intended process. The Go SDK takes explicit settings from its host.

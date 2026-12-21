@@ -29,6 +29,7 @@ type keyspace interface {
 // Store binds exactly one immutable index configuration to its exclusive Keyspace.
 type Store struct {
 	cfg         index.Config
+	notify      bool
 	kv          keyspace
 	calls       chan struct{}
 	maintaining atomic.Bool
@@ -89,11 +90,16 @@ func manifest(c index.Config) []byte {
 	return append(b, c.Epoch...)
 }
 
-func Open(ctx context.Context, space *sdk.Keyspace, cfg index.Config, initialize bool) (*Store, error) {
+func Open(ctx context.Context, space *sdk.Keyspace, cfg index.Config, initialize, notify bool) (*Store, error) {
 	if space == nil || space.Name() == "" {
 		return nil, index.ErrInvalid
 	}
-	return open(ctx, space, cfg, initialize)
+	s, err := open(ctx, space, cfg, initialize)
+	if err != nil {
+		return nil, err
+	}
+	s.notify = notify
+	return s, nil
 }
 
 func open(ctx context.Context, kv keyspace, cfg index.Config, initialize bool) (*Store, error) {
@@ -332,7 +338,7 @@ func (s *Store) blocks(ctx context.Context, keys [][]byte) ([]*sdk.Record, error
 
 func (s *Store) apply(ctx context.Context, req *sdk.ApplyRequest) ([]byte, error) {
 	// Reserve headroom for the Keyspace and complete operation envelope.
-	if len(req.Checks)+len(req.Mutations) > 128 || proto.Size(req) > (4<<20)-256 {
+	if len(req.Checks)+len(req.Mutations)+len(req.Publications) > 128 || proto.Size(req) > (4<<20)-256 {
 		return nil, index.ErrLimit
 	}
 	if err := s.enter(ctx); err != nil {

@@ -113,7 +113,7 @@ A concurrent write may complete while the caller reads immutable data. A success
 
 ## SL-17 · Merge and reclamation
 
-Keep at most 32 runs per partition. Start maintenance at eight. Prefer merging four consecutive runs of similar size. Under pressure merge the oldest prefix of at least two. If the next publication would exceed 32, complete a merge first or reject with `RESOURCE_EXHAUSTED`. A separate maintenance budget prevents search from consuming every worker slot.
+See [maintenance notifications](maintenance.md) for optional scheduling and recovery. Keep at most 32 runs per partition. Start maintenance at eight. Prefer merging four consecutive runs of similar size. Under pressure merge the oldest prefix of at least two. If the next publication would exceed 32, complete a merge first or reject with `RESOURCE_EXHAUSTED`. A separate maintenance budget prevents search from consuming every worker slot.
 
 Merge in bounded sorted streams. Use the newest document state and posting entry for each key, sum signed frequency changes and preserve the exact generation interval. Keep removals if any earlier run remains. Only an oldest prefix may drop removals. Retain document tombstones even there. Publish the sealed replacement by checking the current head, the exact consecutive input descriptors and their published stages. Replace only that interval, mark inputs `retired` and output `published` in one guarded Apply. Leave generation and counts unchanged. With 32 inputs this takes at most 68 operations (32 pairs of input checks and mutations plus two pairs for the head and output stage). A conflict requires revalidation against the current head.
 

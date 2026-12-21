@@ -161,6 +161,19 @@ The use column identifies the defining requirements. These terms apply across th
 | G130 | Product trust roots | The client CA certificates selected for Searchlight even when another application shares the same listener. | SL-02, SL-19 |
 | G131 | Probe slot | One of two concurrent checks of all index manifests, held until the check returns. | SL-19 |
 
+| G132 | Maintenance notification | A Hitch event committed with the changed heads of one Write and used to schedule work. | SL-15, SL-17 |
+| G133 | Maintenance pass | One attempt to compact and sweep all partitions of one index. | SL-17 |
+| G134 | Reconciliation | A maintenance pass requested independently of a successful delivery. | SL-17 |
+| G135 | Topic | A Hitch event log scoped to a Keyspace. Searchlight uses one partition for maintenance. | SL-17 |
+| G136 | Group | A durable Hitch subscription position on a Topic partition. | SL-17 |
+| G137 | Delivery | A range of events offered to a worker for acknowledgment. | SL-17 |
+
+| G138 | Reconciliation deadline | The latest scheduled start of another check after successful work, subject to completing other due passes. | SL-17 |
+| G139 | Retention | Time and byte limits on the replay history of a Topic partition. | SL-17 |
+| G140 | Subscription | A live request for the next delivery from a Group. | SL-17 |
+| G141 | Acknowledgment | Confirmation of a delivered range after a maintenance pass succeeds. | SL-17 |
+| G142 | Polling | Running a pass every second after completion without a subscription. | SL-17 |
+
 ### Exact spellings and scopes
 
 - The RPC identifiers `DescribeIndex`, `Write`, `Get`, `Analyze` and `Search` have the exact input and output meanings in SL-02. Qualified Hitch Get reads a logical key. Status codes and `CommitOutcomeUnknown` are literal outcomes defined at their rejection or uncertainty conditions. Stage labels `building`, `sealed`, `published` and `retired` name the transitions of SL-15 and SL-17.

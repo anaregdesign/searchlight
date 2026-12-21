@@ -15,11 +15,11 @@
 
 ## Verification
 
-See the [verification record](verification.md) for the assumptions and limits of the model. The standalone Server keeps its HTTPS probes restricted to the deployment network. The host chooses its own probe access policy. Continue to run `searchlight-maintain` separately.
+See the [verification record](verification.md) for the assumptions and limits of the model. The standalone Server keeps its HTTPS probes restricted to the deployment network. The host chooses its own probe access policy. Run `searchlight-maintain` separately or open a [maintenance worker](maintenance.md#hosting) through the hosting package.
 
 ## Example
 
-Install `github.com/anaregdesign/searchlight/server/hosting@v0.6.0` with `go get`. Supply a fresh multiplexer. Configure the HTTPS listener with `tls.RequireAndVerifyClientCert`, TLS 1.3 or later and the client CA certificates from `cfg.ClientCAFile()` alongside other products' roots. Keep the listener's timeouts bounded.
+Install `github.com/anaregdesign/searchlight/server/hosting@v0.7.0` with `go get`. Supply a fresh multiplexer. Configure the HTTPS listener with `tls.RequireAndVerifyClientCert`, TLS 1.3 or later and the client CA certificates from `cfg.ClientCAFile()` alongside other products' roots. Keep the listener's timeouts bounded.
 
 ```go
 package example

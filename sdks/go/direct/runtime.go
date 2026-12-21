@@ -48,7 +48,7 @@ func openIndex(ctx context.Context, client *hitch.Client, r Index, initialize bo
 	if err != nil {
 		return nil, err
 	}
-	return store.Open(ctx, space, cfg, initialize)
+	return store.Open(ctx, space, cfg, initialize, r.MaintenanceEvents)
 }
 
 func bind(ctx context.Context, client *hitch.Client, indexes []Index, initialize bool) (map[string]api.Binding, error) {
