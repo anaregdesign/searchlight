@@ -197,6 +197,7 @@ jobs:
           {
             printf 'Searchlight %s Go module.\n\n```sh\n%s\n```\n\n' "${TAG%/*}" "$INSTALL"
             if [[ "$TAG" == server/* ]]; then
+              printf '[Server settings and upgrade instructions](%s/docs/configuration.md) · [Environment contract](%s/docs/environment.md)\n\n' "$docs" "$docs"
               printf 'Use dedicated Hitch Keyspaces and review the [runbook](%s/docs/runbook.md) before installation.\n\n' "$docs"
               printf 'Linux amd64 and arm64\n\n```sh\ndocker pull %s\ndocker pull %s\n```\n\n' "$IMAGE" "$PINNED"
             fi

@@ -37,15 +37,14 @@ EXT
 
 issuer Hitch
 for id in 1 2 3; do
-    host="searchlight-store-$id-0.searchlight-peer.chart-test.svc.cluster.local"
-    leaf "store-$id" serverAuth,clientAuth "DNS:$host,DNS:store-$id,URI:hitch://store/$id"
+    leaf "store-$id" serverAuth,clientAuth "DNS:store-$id,URI:hitch://store/$id"
 done
 leaf coordinator clientAuth URI:hitch://coordinator/searchlight
 leaf client clientAuth URI:hitch://client/searchlight
-leaf gateway serverAuth "DNS:searchlight-gateway.chart-test.svc.cluster.local,DNS:gateway,URI:hitch://gateway/searchlight"
+leaf gateway serverAuth "DNS:gateway,URI:hitch://gateway/searchlight"
 
 issuer Searchlight
-leaf server serverAuth "DNS:searchlight.chart-test.svc.cluster.local,DNS:searchlight,DNS:server,IP:127.0.0.1"
+leaf server serverAuth "DNS:searchlight,DNS:server,IP:127.0.0.1"
 for role in reader writer metrics unknown; do
     leaf "$role" clientAuth "URI:spiffe://searchlight-fixture/$role"
 done

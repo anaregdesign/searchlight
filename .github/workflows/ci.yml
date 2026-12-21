@@ -101,6 +101,9 @@ jobs:
       - name: Compare Lean traces with the Go index
         run: ../scripts/check-differential.sh
 
+      - name: Check environment reference and compare Go with Lean
+        run: ../scripts/check-environment.sh
+
   hitch:
     name: Three Hitch Stores (${{ matrix.mode }})
     strategy:
@@ -147,24 +150,3 @@ jobs:
             scripts/check-hitch.sh direct --benchmark
             PYTHONPATH=benchmarks python3 -B -c 'import os, pathlib, compare; compare.load(pathlib.Path(os.environ["SEARCHLIGHT_BENCH_OUTPUT"]), True)'
           done
-
-  helm:
-    name: Verify packaged chart and upgrade on kind
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: '**/go.sum'
-      - name: Install pinned tools
-        run: |
-          bash .github/scripts/setup-helm.sh
-          bash .github/scripts/setup-kind.sh
-      - name: Check packaged chart and exercise the SDK across upgrades
-        run: |
-          deploy/helm/check.sh
-          deploy/helm/kind-smoke.sh

@@ -6,9 +6,9 @@
 
 For a local test, run `scripts/check-hitch.sh direct --serve` and open the printed Prometheus URL on loopback. The [Compose job](../deploy/compose/prometheus.yaml) scrapes both Servers and the maintenance worker every two seconds. Run the [SDK example](../README.md#try-a-query) repeatedly while inspecting the graphs. Stop the fixture with Ctrl+C. Its temporary data and credentials are removed.
 
-For Kubernetes, adapt the [Pod discovery job](../deploy/helm/searchlight-hitch/prometheus.yaml) to your release, namespace and cluster domain. Grant Prometheus get, list and watch on Pods in that namespace. Mount the application CA, client certificate and key at the specified paths. Restrict TCP 8080 to authorized networks and verify the Server certificate name. Use a separate URI SAN granted through `SEARCHLIGHT_TLS_METRICS_CLIENT_URIS`. Each Server uses its existing HTTPS listener. Set `SEARCHLIGHT_METRICS_LISTEN_ADDR` and the three incoming TLS files to enable the worker endpoint. The chart supplies these settings. Prometheus itself runs separately.
+For your deployment, list each process as a separate scrape target. Mount the application CA, client certificate and key at the configured paths. Restrict TCP 8080 to authorized networks and verify the Server certificate name. Use a separate URI SAN granted through `SEARCHLIGHT_TLS_METRICS_CLIENT_URIS`. Each Server uses its existing HTTPS listener. Set `SEARCHLIGHT_METRICS_LISTEN_ADDR` and the three incoming TLS files to enable the worker endpoint. See the [configuration reference](configuration.md). Prometheus itself runs separately.
 
-Check `up{job="searchlight"}` first. Expect one series equal to 1 per process, including the worker. A load balanced Service can mix counters from different processes. Keep each Pod as a distinct target. Require at least two samples before interpreting a rate. Separate deployments by namespace and job when sharing a collector. The examples assume a single deployment.
+Check `up{job="searchlight"}` first. Expect one series equal to 1 per process, including the worker. A load balanced Service can mix counters from different processes. Use distinct targets for each replica. Require at least two samples before interpreting a rate. Separate deployments by namespace and job when sharing a collector. The examples assume a single deployment.
 
 ## Locate expensive work
 

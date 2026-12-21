@@ -1,3 +1,4 @@
+// Package app assembles the Server and offline commands from typed settings and mounted files.
 package app
 
 import (
@@ -14,6 +15,7 @@ import (
 
 	"github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go/direct"
+	"github.com/anaregdesign/searchlight/server/internal/config"
 )
 
 // Main owns signals and process exits. Operational roles use separate entry points.
@@ -21,8 +23,12 @@ func Main(role string) {
 	if len(os.Args) != 1 {
 		log.Fatalf("%s accepts no command-line arguments", role)
 	}
+	cfg, err := config.Load(role, os.LookupEnv)
+	if err != nil {
+		log.Fatal(err)
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := commandResult(ctx, role, run(ctx, role))
+	err = commandResult(ctx, cfg, run(ctx, cfg))
 	cancel()
 	if err != nil {
 		log.Fatal(err)
@@ -31,100 +37,64 @@ func Main(role string) {
 
 // A signal during a one-shot job must not look like a completed operation.
 // Serving and continuous maintenance return nil after graceful shutdown.
-func commandResult(ctx context.Context, role string, err error) error {
+func commandResult(ctx context.Context, cfg config.Config, err error) error {
 	if err != nil {
 		return err
 	}
-	if role == "searchlight" || role == "searchlight-maintain" && env("MAINTAIN_ONCE") != "true" {
+	if cfg.Command == config.Server || cfg.Command == config.Maintain && !cfg.MaintainOnce {
 		return nil
 	}
 	return ctx.Err()
 }
 
-func run(ctx context.Context, role string) error {
-	regs, err := registrations()
-	if err != nil {
-		return err
-	}
-	var src direct.Index
-	if role == "searchlight-rebuild" {
-		if len(regs) != 1 {
-			return errors.New("one rebuild destination required")
-		}
-		src, err = rebuildSource(regs[0])
-		if err != nil {
-			return err
-		}
-	}
-	client, err := connectHitch()
+func run(ctx context.Context, cfg config.Config) error {
+	client, err := connectHitch(cfg.Hitch)
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-	switch role {
-	case "searchlight-rebuild":
-		return direct.Rebuild(ctx, client, src, regs[0])
-	case "searchlight-init":
-		return direct.Initialize(ctx, client, regs)
-	case "searchlight-maintain":
-		return maintain(ctx, client, regs)
-	case "searchlight":
-		return serve(ctx, client, regs)
+	switch cfg.Command {
+	case config.Rebuild:
+		return direct.Rebuild(ctx, client, cfg.RebuildSource, cfg.Indexes[0])
+	case config.Initialize:
+		return direct.Initialize(ctx, client, cfg.Indexes)
+	case config.Maintain:
+		return maintain(ctx, client, cfg)
+	case config.Server:
+		return serve(ctx, client, cfg)
 	default:
 		return errors.New("invalid command")
 	}
 }
 
-func listenerTLS(auth tls.ClientAuthType) (*tls.Config, []string, error) {
-	cert, err := tls.LoadX509KeyPair(env("TLS_CERT_FILE"), env("TLS_KEY_FILE"))
-	if err != nil {
-		return nil, nil, err
-	}
-	ca, err := roots("TLS_CLIENT_CA_FILE")
-	if err != nil {
-		return nil, nil, err
-	}
-	var grants []string
-	if raw := env("TLS_METRICS_CLIENT_URIS"); raw != "" && parse(raw, &grants) != nil {
-		return nil, nil, errors.New("invalid metrics principals")
-	}
-	return &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: auth, ClientCAs: ca, Certificates: []tls.Certificate{cert}}, grants, nil
-}
-
-func maintain(ctx context.Context, client *sdk.Client, regs []direct.Index) error {
-	once := env("MAINTAIN_ONCE")
-	if once != "" && once != "true" && once != "false" {
-		return errors.New("invalid SEARCHLIGHT_MAINTAIN_ONCE")
-	}
-	if ctx.Err() != nil && once != "true" {
+func maintain(ctx context.Context, client *sdk.Client, cfg config.Config) error {
+	if ctx.Err() != nil && !cfg.MaintainOnce {
 		return nil
 	}
-	addr := env("METRICS_LISTEN_ADDR")
-	var config *tls.Config
-	var grants []string
+	var tlsConfig *tls.Config
 	var err error
-	if addr != "" && once != "true" {
-		config, grants, err = listenerTLS(tls.RequireAndVerifyClientCert)
+	if cfg.Address != "" {
+		tlsConfig, err = listenerTLS(cfg.TLS, tls.RequireAndVerifyClientCert)
 		if err != nil {
 			return err
 		}
 	}
-	worker, err := direct.OpenMaintenance(ctx, client, regs, grants)
+	worker, err := direct.OpenMaintenance(ctx, client, cfg.Indexes, cfg.MetricsReaders)
 	if err != nil {
 		return err
 	}
-	if once == "true" {
+	if cfg.MaintainOnce {
 		return worker.Once(ctx)
 	}
 	work, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var stopped <-chan error
-	if addr != "" {
-		listener, err := net.Listen("tcp", addr)
+	if cfg.Address != "" {
+		listener, err := net.Listen("tcp", cfg.Address)
 		if err != nil {
 			return err
 		}
-		srv := &http.Server{Handler: worker.Metrics(), TLSConfig: config, ReadHeaderTimeout: 5 * time.Second,
+		srv := &http.Server{Handler: worker.Metrics(), TLSConfig: tlsConfig, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10}
 		done := make(chan error, 1)
 		go func() { done <- srv.ServeTLS(listener, "", ""); cancel() }()
@@ -143,21 +113,17 @@ func maintain(ctx context.Context, client *sdk.Client, regs []direct.Index) erro
 	return err
 }
 
-func serve(ctx context.Context, client *sdk.Client, regs []direct.Index) error {
-	content, err := os.ReadFile(env("CURSOR_KEY_FILE"))
+func serve(ctx context.Context, client *sdk.Client, cfg config.Config) error {
+	content, err := os.ReadFile(cfg.CursorKeyFile)
 	if err != nil || len(content) != 32 {
-		return errors.New("SEARCHLIGHT_CURSOR_KEY_FILE must contain 32 bytes")
+		return errors.New("cursor key file must contain 32 bytes")
 	}
 
-	tlsConfig, metrics, err := listenerTLS(tls.VerifyClientCertIfGiven)
+	tlsConfig, err := listenerTLS(cfg.TLS, tls.VerifyClientCertIfGiven)
 	if err != nil {
 		return err
 	}
-	l, err := limits()
-	if err != nil {
-		return err
-	}
-	rt, err := direct.Open(ctx, direct.Config{Hitch: client, Indexes: regs, CursorKey: content, MetricsReaders: metrics, Limits: l})
+	rt, err := direct.Open(ctx, direct.Config{Hitch: client, Indexes: cfg.Indexes, CursorKey: content, MetricsReaders: cfg.MetricsReaders, Limits: cfg.Limits})
 	if err != nil {
 		return err
 	}
@@ -165,12 +131,8 @@ func serve(ctx context.Context, client *sdk.Client, regs []direct.Index) error {
 	handler := http.NewServeMux()
 	handler.Handle(rt.Handler())
 	handler.Handle("/", rt.Operations())
-	addr := env("LISTEN_ADDR")
-	if addr == "" {
-		addr = ":8080"
-	}
 	// Anonymous TLS is permitted only for network-restricted health probes.
-	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: l.Timeout, WriteTimeout: l.Timeout + 5*time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
+	server := &http.Server{Addr: cfg.Address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: cfg.Limits.Timeout, WriteTimeout: cfg.Limits.Timeout + 5*time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
 		TLSConfig: tlsConfig,
 	}
 	done := make(chan error, 1)
@@ -188,14 +150,4 @@ func serve(ctx context.Context, client *sdk.Client, regs []direct.Index) error {
 		}
 		return nil
 	}
-}
-
-// Validate both histories before even connecting to Hitch. Opening a fresh
-// destination can persist its manifest, so a late epoch check is unsafe.
-func rebuildSource(dest direct.Index) (direct.Index, error) {
-	var src direct.Index
-	if err := parse(env("REBUILD_SOURCE"), &src); err != nil {
-		return direct.Index{}, err
-	}
-	return src, direct.ValidateRebuild(src, dest)
 }

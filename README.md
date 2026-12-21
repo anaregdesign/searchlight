@@ -2,7 +2,7 @@
 
 Searchlight is a multilingual full-text search service for server applications. It finds documents with an inverted index and ranks them with BM25. A search for `東京駅 Go` can require both the exact sequence `東京駅` and the word `go` in the same document.
 
-[Release notes](CHANGELOG.md) · [Server setup](docs/runbook.md) · [Helm](deploy/helm/searchlight-hitch/README.md) · [Go SDK](sdks/go) · [Node.js SDK](sdks/node)
+[Release notes](CHANGELOG.md) · [Server setup](docs/runbook.md) · [Configuration](docs/configuration.md) · [Go SDK](sdks/go) · [Node.js SDK](sdks/node)
 
 **During v0, even patch releases can change the API or storage format.** Use fresh dedicated Keyspaces with Hitch v0.19.0 for this release.
 
@@ -28,10 +28,9 @@ Each service uses Hitch independently. **Only Searchlight and Hitch are needed f
 | [sdks/go](sdks/go) | `sdks/go/v0.3.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
 | [sdks/go/direct](sdks/go/direct) | `sdks/go/direct/v0.3.0` | Run the search engine in a trusted Go application or mount its ConnectRPC handler |
 | [sdks/node](sdks/node) | `searchlight-sdk@0.1.0` | TypeScript client for Node.js and Bun, built from the same Protobuf schema |
-| [server](server) | `server/v0.3.0` | Four commands for serving, initialization, maintenance and rebuild in the Linux image |
-| [Helm chart](deploy/helm/searchlight-hitch) | `chart/v0.1.0` | Deployment for Kubernetes, packaged with the verified Server image digest |
+| [server](server) | `server/v0.4.0` | Four commands for serving, initialization, maintenance and rebuild in the Linux image |
 
-The [Go workspace](go.work) builds all four modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.3.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
+The [Go workspace](go.work) builds all four modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.4.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
 
 ## Install a client
 
@@ -40,7 +39,7 @@ The [Go workspace](go.work) builds all four modules together. Each has its own `
 | [Go](sdks/go) | `go get github.com/anaregdesign/searchlight/sdks/go@v0.3.0` |
 | [Node.js 22+](sdks/node) | `npm install --save-exact searchlight-sdk@0.1.0` |
 
-For Go, change the import path from `/sdk` to `/sdks/go` and run `go mod tidy`. The package name remains `sdk`. The Remote Go client and the Node.js client use mTLS and support all five methods on Server v0.3.0. The [Direct Go client](sdks/go/direct) runs the same operations in process. See the [shared contract](sdks/go/contract.md).
+For Go, change the import path from `/sdk` to `/sdks/go` and run `go mod tidy`. The package name remains `sdk`. The Remote Go client and the Node.js client use mTLS and support all five methods on Server v0.4.0. The [Direct Go client](sdks/go/direct) runs the same operations in process. See the [shared contract](sdks/go/contract.md).
 
 ## Try a query
 

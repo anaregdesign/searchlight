@@ -2,6 +2,8 @@
 
 An authorized application writes a versioned copy of text. Once that write succeeds, a fresh search through any Server sees the change or a later one. A result contains ranked document IDs, versions and any requested fields. The application can check them against the source before displaying content.
 
+[Issue #10](https://github.com/anaregdesign/searchlight/issues/10) defines the [environment contract](environment.md) and [command settings](configuration.md).
+
 [Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the initial scope. [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) adds projection and changes the read and write paths from `v0.0.0`. [Storage](storage.md) and [Operations](operations.md) continue the requirements. [Glossary](glossary.md) defines the shared vocabulary. [Verification](verification.md) separates planned checks from evidence.
 
 ## SL-01 · Who owns each decision

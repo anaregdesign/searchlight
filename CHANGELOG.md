@@ -1,9 +1,14 @@
 # Changes
 
+## Server v0.4.0
+
+- Update all four commands and their [environment settings](docs/configuration.md) together. Hitch Direct now requires three explicit Store IDs with HTTPS origins and ports. Keep the ID for each previous array position. Remove empty values, including the variable for the other route.
+- Use the Server image or install the Server commands directly. See the [Compose fixture](deploy/README.md) for a private test deployment. No change to the index format, analyzer, Unicode data, ranking, Hitch version, SDKs or Protobuf schema is required.
+
 ## Go SDK, Direct SDK and Server v0.3.0
 
 - Select [Direct](sdks/go/direct) to run Searchlight inside a trusted Go application. The [Remote client](sdks/go) keeps its existing constructors. Both use the same Client API.
-- The Server mounts the Direct handler. The four commands keep their environment settings. No change to the Protobuf schema, cursor format, index format, Node.js package or chart is required.
+- The Server mounts the Direct handler. The four commands keep their environment settings. No change to the Protobuf schema, cursor format, index format or Node.js package is required.
 
 ## Go SDK v0.2.0 and Node.js SDK 0.1.0
 
@@ -22,7 +27,7 @@
 
 Initial Searchlight distribution for server applications. This release implements [the service contract](docs/specification.md) with five ConnectRPC methods, a Go SDK and four commands.
 
-- Install [independently tagged modules](README.md#subprojects) for the wire contract, client and Server. The Server image is `ghcr.io/anaregdesign/searchlight:v0.0.0` and the chart is `oci://ghcr.io/anaregdesign/charts/searchlight-hitch` version `0.0.0`.
+- Install [independently tagged modules](README.md#subprojects) for the wire contract, client and Server. The Server image is `ghcr.io/anaregdesign/searchlight:v0.0.0`.
 - Measure request, analysis, ranking, Hitch and maintenance time with [Prometheus](docs/metrics.md). The local example runs a collector with mTLS.
 - Index UTF-8 fields using Unicode 17.0.0 and the mixed-1 analyzer. Search by complete atoms or phrases and page in deterministic BM25 order.
 - Publish versioned batches with Hitch SDK v0.15.1 and Store v0.19.0 (Tarp v0.26.1). Use fresh dedicated Keyspaces, manifest format 1 and explicit per-index grants.
