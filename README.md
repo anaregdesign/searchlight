@@ -170,6 +170,7 @@ A Write replaces all fields. Increment the version even when recreating a delete
 | Start here | What it defines |
 | --- | --- |
 | [Service contract](docs/specification.md) | Ownership, writes, multilingual matching, ranking and a worked example |
+| [Namespace target](docs/specification.md#namespace-target) | Planned breaking release grouping indexes in one Keyspace for a fresh deployment |
 | [Storage design](docs/storage.md) | Ordered keys, physical cost, packed postings, atomic visibility and recovery |
 | [Operations and delivery](docs/operations.md) | Service boundaries, deployment, CI and release policy |
 | [Verification record](docs/verification.md) | Acceptance cases, Lean obligations and evidence still needed |

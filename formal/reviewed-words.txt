@@ -298,3 +298,11 @@ testclosejoinsworker testdeliverycoalescesandconfirmsonlysuccess testexpiryandre
 testleanmaintenance testleanstagedeadline testmaintenanceconfiguration
 testnotifyisolatedreconciliation testpublicationfailurecannotdowngrade testtransactionalnotification
 topic transient unbounded visits wakes wakeups
+a-z0-9 ab activating adapters addition age-based aliases allocate allocations allows assignment
+automatically camp carabiner collisions compatibility-only concerns declare decoders deployed
+disconnected enforces executing fairly fallbacks fb four-byte immutably infer instances
+introducing item_v2 leases mapped namespaces naming nextprefix normal ns-01 ns-04 ns-06 ns-08
+ns-10 ns-12 ns-14 opportunities opt-in option pfx preview process-wide protects rate-limited
+reach rebuilt refers resolver retain_until_ack retires reviews rotate scheduler selecting
+sharedworkerpool skewed sl-ns-01 sl-ns-02 sl-ns-03 sl-ns-04 sl-ns-05 sl-ns-06 takeover
+thresholds timer treats trim two-component validateindexes
