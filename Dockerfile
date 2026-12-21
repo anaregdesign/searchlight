@@ -3,7 +3,7 @@ WORKDIR /src
 ENV GOTOOLCHAIN=local GOWORK=/src/go.work CGO_ENABLED=0
 COPY go.work ./
 COPY server/ ./server/
-COPY sdk/go.mod sdk/go.sum ./sdk/
+COPY sdks/go/go.mod sdks/go/go.sum ./sdks/go/
 COPY pb/ ./pb/
 
 ARG TARGETOS

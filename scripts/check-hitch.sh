@@ -142,13 +142,16 @@ if [[ ${2:-} == --serve ]]; then
     exit
 fi
 
-go test -count=1 -v -run '^TestIntegration$' ./sdk
+go test -count=1 -v -run '^TestIntegration$' ./sdks/go
+if [[ ${SEARCHLIGHT_TEST_NODE:-0} == 1 ]]; then
+    node sdks/node/test/integration.mjs
+fi
 wait_samples 'sum by (instance) (searchlight_rpc_duration_seconds_count{job="searchlight",operation="search",outcome="success"})' 'peer:8080,server:8080'
 wait_samples 'sum by (instance) (searchlight_hitch_request_duration_seconds_count{job="searchlight"})' "$targets"
 wait_samples 'sum by (instance) (searchlight_maintenance_duration_seconds_count{job="searchlight",component="maintenance"})' 'maintenance:8080'
 compose restart --timeout 20 server peer
 wait_servers
-SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration$' ./sdk
+SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration$' ./sdks/go
 # Fence every writer before building a new history. A retry must recognize
 # the exact existing copy, including tombstones, before it writes anything.
 compose stop --timeout 20 server peer maintenance
@@ -166,7 +169,7 @@ for attempt in first resume; do
 done
 compose up --detach --force-recreate server peer maintenance
 wait_servers
-SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration$' ./sdk
+SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration$' ./sdks/go
 compose stop --timeout 5 store-1 store-2 store-3
 wait_status "$SEARCHLIGHT_TEST_URL/readyz" 503
 wait_status "$SEARCHLIGHT_TEST_URL/livez" 204

@@ -30,6 +30,6 @@ The first command lints, packages and renders the chart, including invalid and e
 
 ## Distribution
 
-The `server/vX.Y.Z` module release publishes the `vX.Y.Z` service image. The `pb` and `sdk` modules have independent tags. The [chart release workflow](../.github/workflows/release-helm.yml) uses a separate `chart/vX.Y.Z` tag. It checks the image's two platform entries and verifies the amd64 revision against the service tag, writes the digest into the packaged values and runs the upgrade test using that package. The publication job compares the pulled OCI archive byte-for-byte with the tested artifact.
+The `server/vX.Y.Z` module release publishes the `vX.Y.Z` service image. The `pb` and `sdks/go` modules have independent tags. The [chart release workflow](../.github/workflows/release-helm.yml) uses a separate `chart/vX.Y.Z` tag. It checks the image's two platform entries and verifies the amd64 revision against the service tag, writes the digest into the packaged values and runs the upgrade test using that package. The publication job compares the pulled OCI archive byte-for-byte with the tested artifact.
 
 The Store, Gateway, Helm and kind checks adapt [Flashlight](https://github.com/anaregdesign/flashlight/tree/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28). See [its license](LICENSE.flashlight).

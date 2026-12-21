@@ -6,7 +6,7 @@ container=$2
 out=${SEARCHLIGHT_BENCH_OUTPUT:?Set SEARCHLIGHT_BENCH_OUTPUT to a new directory}
 [[ "$out" == /* ]] || { echo "Use an absolute output path" >&2; exit 2; }
 mkdir "$out"
-go build -trimpath -buildvcs=false -o "$work/bench" ./sdk/cmd/searchlight-bench
+go build -trimpath -buildvcs=false -o "$work/bench" ./sdks/go/cmd/searchlight-bench
 image=$(docker inspect --format '{{.Image}}' "$container")
 revision=$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 dirty=false

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anaregdesign/searchlight/sdk"
+	"github.com/anaregdesign/searchlight/sdks/go"
 )
 
 // Equal-length status revisions and alternating escalation tickets keep N,

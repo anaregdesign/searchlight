@@ -3,7 +3,7 @@ concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 on:
   push:
-    tags: ['pb/v*.*.*', 'sdk/v*.*.*', 'server/v*.*.*']
+    tags: ['pb/v*.*.*', 'sdks/go/v*.*.*', 'server/v*.*.*']
 
 permissions:
   contents: read
@@ -32,11 +32,11 @@ jobs:
       - name: Check the version tag
         id: tag
         run: |
-          if [[ ! "$TAG" =~ ^(pb|sdk|server)/v[01]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          if [[ ! "$TAG" =~ ^(pb|sdks/go|server)/v[01]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "Expected a Go module tag such as pb/v0.0.0."
             exit 1
           fi
-          echo "module=${TAG%%/*}" >> "$GITHUB_OUTPUT"
+          echo "module=${TAG%/*}" >> "$GITHUB_OUTPUT"
 
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -56,9 +56,9 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           consumer=$(mktemp -d)
-          version="${TAG#*/}"
+          version="${TAG##*/}"
           repository="github.com/$GITHUB_REPOSITORY"
-          selected="${TAG%%/*}"
+          selected="${TAG%/*}"
           module="$repository/$selected"
           go -C "$consumer" mod init example.com/searchlight-release-check
 
@@ -73,8 +73,8 @@ jobs:
             pb)
               package="$repository/pb/searchlight/v1/searchlightv1connect"
               ;;
-            sdk)
-              package="$repository/sdk"
+            sdks/go)
+              package="$module"
               ;;
             server)
               package="$repository/server/cmd/..."
@@ -195,7 +195,7 @@ jobs:
           fi
           docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG"
           {
-            printf 'Searchlight %s Go module.\n\n```sh\n%s\n```\n\n' "${TAG%%/*}" "$INSTALL"
+            printf 'Searchlight %s Go module.\n\n```sh\n%s\n```\n\n' "${TAG%/*}" "$INSTALL"
             if [[ "$TAG" == server/* ]]; then
               printf 'Use dedicated Hitch Keyspaces and review the [runbook](%s/docs/runbook.md) before installation.\n\n' "$docs"
               printf 'Linux amd64 and arm64\n\n```sh\ndocker pull %s\ndocker pull %s\n```\n\n' "$IMAGE" "$PINNED"

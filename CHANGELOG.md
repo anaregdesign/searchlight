@@ -1,5 +1,11 @@
 # Changes
 
+## Go SDK v0.2.0 and Node.js SDK 0.1.0
+
+- Update Go imports to `github.com/anaregdesign/searchlight/sdks/go`. Existing `sdk` calls are unchanged.
+- Use [searchlight-sdk](sdks/node) for Node.js and Bun. The package includes TypeScript declarations.
+- Both clients target Server v0.1.0. No changes to bindings, storage, ranking or deployment are required.
+
 ## v0.1.0
 
 - Use `SearchRequest.ReturnFields` to retrieve original text in rank order without extra Get calls. Keep the requested names in order across pages. The maximum is 64 hits with fields or 100 without.

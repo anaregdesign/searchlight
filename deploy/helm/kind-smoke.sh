@@ -107,7 +107,7 @@ run_sdk() {
         return 1
     fi
     SEARCHLIGHT_TEST_URL="https://127.0.0.1:$port" SEARCHLIGHT_TEST_PEER_URL="https://127.0.0.1:$port" \
-        go test -count=1 -v -run '^TestIntegration' ./sdk
+        go test -count=1 -v -run '^TestIntegration' ./sdks/go
     stop_forward
 }
 

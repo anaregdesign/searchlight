@@ -1,6 +1,6 @@
 # Measure a search workload
 
-[Issue #4](https://github.com/anaregdesign/searchlight/issues/4) compares the released Server with a new build using the same [Go client workload](../sdk/cmd/searchlight-bench). Use the [Compose prerequisites](../README.md#try-a-query), Python 3.10 or later and `shasum`. Run from a clean checkout. Each invocation gets a new two-partition index, three Hitch Stores, two Servers, a maintenance worker and Prometheus. One Server receives all measured calls. Gateway adds one proxy between Searchlight and the Stores. The script removes only its own fixture.
+[Issue #4](https://github.com/anaregdesign/searchlight/issues/4) compares the released Server with a new build using the same [Go client workload](../sdks/go/cmd/searchlight-bench). Use the [Compose prerequisites](../README.md#try-a-query), Python 3.10 or later and `shasum`. Run from a clean checkout. Each invocation gets a new two-partition index, three Hitch Stores, two Servers, a maintenance worker and Prometheus. One Server receives all measured calls. Gateway adds one proxy between Searchlight and the Stores. The script removes only its own fixture.
 
 ## Reproduce a comparison
 
@@ -21,7 +21,7 @@ Only v0.0.0 needs `--baseline-projection false`. By default both sides use the s
 
 The [runner](../benchmarks/run.py) records `plan.json` before starting. Each side of a pair has its own directory under `round-01/direct/catalog` or the corresponding round, mode and scenario. The [comparator](../benchmarks/compare.py) checks the runner and fixture hashes, mode, Docker resources, stage counts, errors, relevance, ordered result hashes and per-operation Prometheus counts. A changed image ID for the same side stops the run. Keep any failed directory and inspect the first error before starting a new comparison. The standalone `--report` operation revalidates the JSON and regenerates Markdown offline. To inspect a single pair, use `python3 benchmarks/compare.py BASELINE_DIR CANDIDATE_DIR`.
 
-Use the same benchmark revision to test both images, including when comparing future releases. Advance `schema_version` when the result format changes and `workload_version` when changing the corpus, labels, operation mix or measurement rules. Both start at 1. Update the independent expectation checks and run `python3 -B -m unittest discover -s benchmarks` and `go test -race ./sdk/cmd/searchlight-bench`. CI exercises short workloads without a latency threshold. Keep raw measurements with the release.
+Use the same benchmark revision to test both images, including when comparing future releases. Advance `schema_version` when the result format changes and `workload_version` when changing the corpus, labels, operation mix or measurement rules. Both start at 1. Update the independent expectation checks and run `python3 -B -m unittest discover -s benchmarks` and `go test -race ./sdks/go/cmd/searchlight-bench`. CI exercises short workloads without a latency threshold. Keep raw measurements with the release.
 
 ## Scenario selection
 

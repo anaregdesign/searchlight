@@ -117,7 +117,20 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: '**/go.sum'
 
-      - name: Run the public SDK against the server image and Hitch
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: matrix.mode == 'direct'
+        with:
+          node-version: '22'
+      - name: Build the Node.js SDK for the shared fixture
+        if: matrix.mode == 'direct'
+        working-directory: sdks/node
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      - name: Run public SDKs against the server image and Hitch
+        env:
+          SEARCHLIGHT_TEST_NODE: ${{ matrix.mode == 'direct' && '1' || '0' }}
         run: scripts/check-hitch.sh "${{ matrix.mode }}"
 
       - name: Check the comparator and all four scenarios

@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/anaregdesign/searchlight/sdk"
+	"github.com/anaregdesign/searchlight/sdks/go"
 )
 
 const indexName = "articles"

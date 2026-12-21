@@ -2,7 +2,7 @@
 
 Searchlight is a multilingual full-text search service for server applications. It finds documents with an inverted index and ranks them with BM25. A search for `東京駅 Go` can require both the exact sequence `東京駅` and the word `go` in the same document.
 
-[Release v0.1.0](CHANGELOG.md) · [Server setup](docs/runbook.md) · [Helm](deploy/helm/searchlight-hitch/README.md) · [Go SDK](sdk/client.go)
+[Release notes](CHANGELOG.md) · [Server setup](docs/runbook.md) · [Helm](deploy/helm/searchlight-hitch/README.md) · [Go SDK](sdks/go) · [Node.js SDK](sdks/node)
 
 **During v0, even patch releases can change the API or storage format.** Use fresh dedicated Keyspaces with Hitch v0.19.0 for this release.
 
@@ -22,18 +22,28 @@ Each service uses Hitch independently. **Only Searchlight and Hitch are needed f
 
 ## Subprojects
 
-| Subproject | Release tag | Contents |
+| Subproject | Tag or package | Contents |
 | --- | --- | --- |
 | [pb](pb) | `pb/v0.1.0` | Protobuf schema and generated Go bindings for ConnectRPC |
-| [sdk](sdk) | `sdk/v0.1.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
+| [sdks/go](sdks/go) | `sdks/go/v0.2.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
+| [sdks/node](sdks/node) | `searchlight-sdk@0.1.0` | TypeScript client for Node.js and Bun, built from the same Protobuf schema |
 | [server](server) | `server/v0.1.0` | Search engine, Hitch adapter and the four commands in the Linux image |
 | [Helm chart](deploy/helm/searchlight-hitch) | `chart/v0.1.0` | Deployment for Kubernetes, packaged with the verified Server image digest |
 
 The [Go workspace](go.work) builds all three modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.1.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
 
+## Install a client
+
+| Runtime | Install |
+| --- | --- |
+| [Go](sdks/go) | `go get github.com/anaregdesign/searchlight/sdks/go@v0.2.0` |
+| [Node.js 22+](sdks/node) | `npm install --save-exact searchlight-sdk@0.1.0` |
+
+For Go, change the import path from `/sdk` to `/sdks/go` and run `go mod tidy`. The package name remains `sdk`. Both clients use mTLS and support all five methods on Server v0.1.0.
+
 ## Try a query
 
-With Go 1.26.11 or later, Docker Compose, OpenSSL 3, Bash, jq and curl, run `scripts/check-hitch.sh direct --serve` from this checkout. It starts a private test deployment. In another terminal, save the following as `main.go` in a new directory.
+With Go 1.26.11 or later, Docker Compose, OpenSSL 3, Bash, jq and curl, run `scripts/check-hitch.sh direct --serve` from this checkout. It starts a private test deployment for the [Node.js example](sdks/node#write-and-search) and the Go example below. In another terminal, save the following as `main.go` in a new directory.
 
 ```go
 package main
@@ -46,7 +56,7 @@ import (
     "path/filepath"
     "time"
 
-    "github.com/anaregdesign/searchlight/sdk"
+    "github.com/anaregdesign/searchlight/sdks/go"
 )
 
 func main() {
@@ -80,15 +90,15 @@ func main() {
 }
 ```
 
-Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdk@v0.1.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216 東京駅, Go`. Open the printed Prometheus URL to inspect [latency, saturation and storage work](docs/metrics.md). Stop the fixture with Ctrl+C to remove the test data.
+Run `go mod init example.com/search`, `go get github.com/anaregdesign/searchlight/sdks/go@v0.2.0` and `go run . HTTPS_URL WRITER_DIRECTORY` with the two printed values. The single hit is `station 1 863046216 東京駅, Go`. Open the printed Prometheus URL to inspect [latency, saturation and storage work](docs/metrics.md). Stop the fixture with Ctrl+C to remove the test data.
 
 Use `ReturnFields` for a page of up to 64 hits with original text from the same read point. Omit it for up to 100 hits with only document IDs, versions and scores. Keep field names and order unchanged when following a cursor.
 
-A Write replaces all fields. Increment the version even when recreating a deleted ID. After a lost response, keep the same version and payload and reconcile with Get. On a changed generation, restart pagination from the first page. See [the SDK integration test](sdk/integration_test.go) for deletes, retries, authorization and cursor handling.
+A Write replaces all fields. Increment the version even when recreating a deleted ID. After a lost response, keep the same version and payload and reconcile with Get. On a changed generation, restart pagination from the first page. See [the SDK integration test](sdks/go/integration_test.go) for deletes, retries, authorization and cursor handling.
 
 ## Development
 
-[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) covers the [multilingual benchmarks](docs/benchmarks.md) and projection. Run `go test -race ./pb/... ./sdk/... ./server/...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
+[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) defines the contract. [Issue #2](https://github.com/anaregdesign/searchlight/issues/2) tracks the first implementation. [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) covers the [multilingual benchmarks](docs/benchmarks.md) and projection. Run `go test -race ./pb/... ./sdks/go/... ./server/...`, `scripts/check-differential.sh` and `scripts/check-hitch.sh` from the repository root. Follow the [CI workflow](.github/workflows/ci.yml) for generation, proof checks and deployment tests.
 
 | Start here | What it defines |
 | --- | --- |
