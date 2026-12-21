@@ -1,4 +1,5 @@
 import Lean
+import Authentication
 import ServiceOperations
 import Configuration
 import Searchlight

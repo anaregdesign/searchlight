@@ -63,8 +63,8 @@ func TestPrivateMetricsRegistries(t *testing.T) {
 			t.Errorf("worker %s status %d", path, got)
 		}
 	}
-	for _, role := range []string{"", "reader"} {
-		if got := sendRequest(worker, t.Context(), "/metrics", role, nil).Code; got != 403 {
+	for role, want := range map[string]int{"": 401, "reader": 403} {
+		if got := sendRequest(worker, t.Context(), "/metrics", role, nil).Code; got != want {
 			t.Errorf("worker metrics for %q returned %d", role, got)
 		}
 	}

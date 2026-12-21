@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/identity"
 	"net/http"
 	"path"
 	"time"
@@ -14,17 +15,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-func clientIdentity(r *http.Request) string {
-	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || len(r.TLS.VerifiedChains[0]) == 0 {
-		return ""
-	}
-	cert := r.TLS.VerifiedChains[0][0]
-	if cert == nil || len(cert.URIs) != 1 || cert.URIs[0] == nil {
-		return ""
-	}
-	return cert.URIs[0].String()
-}
-
 func metricsEndpoint(reg *prometheus.Registry, grants []string) http.Handler {
 	scrape := promhttp.HandlerFor(reg, promhttp.HandlerOpts{MaxRequestsInFlight: 2, Timeout: 10 * time.Second})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +22,12 @@ func metricsEndpoint(reg *prometheus.Registry, grants []string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if id := clientIdentity(r); id == "" || !access(grants, id) {
+		id := identity.ClientIdentity(r.TLS)
+		if id == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if !access(grants, id) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}

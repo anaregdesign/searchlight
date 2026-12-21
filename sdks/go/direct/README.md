@@ -3,7 +3,7 @@
 Run Searchlight in a trusted Go process with access to an isolated Hitch Keyspace. The [Remote client](..) and Direct client both return `*sdk.Client`. Both use the same grants, index implementation, errors and cursor format. The Hitch connection can independently use Hitch Direct or Gateway.
 
 ```sh
-go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.4.0
+go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.5.0
 ```
 
 ## Open a client

@@ -15,7 +15,7 @@ GLOSSARY = "docs/glossary.md"
 SCOPE = {"README.md", GLOSSARY, "docs/specification.md", "docs/operations.md",
          "docs/storage.md", "docs/verification.md", "docs/runbook.md",
          "docs/benchmarks.md", "docs/metrics.md", "CHANGELOG.md", "deploy/README.md",
-         "docs/prometheus.md", "docs/environment.md", "docs/configuration.md"}
+         "docs/authentication.md", "docs/prometheus.md", "docs/environment.md", "docs/configuration.md"}
 EXPECTED = [f"SL-{n:02}" for n in range(1, 23)]
 WORD = re.compile(r"[^\W\d_]+(?:[-_][\w]+)*", re.UNICODE)
 
