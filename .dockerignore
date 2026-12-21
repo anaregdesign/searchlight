@@ -1,0 +1,12 @@
+*
+!go.mod
+!go.sum
+!server/
+!server/**
+!sdk/
+!sdk/**
+!pb/
+!pb/**
+**/*_test.go
+**/*.pem
+**/*.key

@@ -1,0 +1,38 @@
+{{- if and .Release.IsInstall .Values.initialize }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-init
+  labels:
+    {{- include "searchlight.labels" . | nindent 4 }}
+    app.kubernetes.io/component: initializer
+spec:
+  # The initializer accepts an identical manifest on retry, never overwrites one.
+  backoffLimit: 8
+  activeDeadlineSeconds: 360
+  template:
+    metadata:
+      labels:
+        {{- include "searchlight.labels" . | nindent 8 }}
+        app.kubernetes.io/component: initializer
+        hitch-route: {{ .Values.hitch.mode | quote }}
+    spec:
+      {{- include "searchlight.podSecurity" . | nindent 6 }}
+      restartPolicy: OnFailure
+      containers:
+        - name: initialize
+          image: {{ .Values.server.image | quote }}
+          {{- include "searchlight.containerSecurity" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.maintenance.resources | nindent 12 }}
+          command: ["/usr/local/bin/searchlight-init"]
+          env:
+            {{- include "searchlight.hitchEnv" . | nindent 12 }}
+          volumeMounts:
+            - {name: hitch, mountPath: /tls/hitch, readOnly: true}
+      volumes:
+        - name: hitch
+          secret:
+            secretName: {{ .Release.Name }}-{{ include "searchlight.identity" . }}-tls
+            defaultMode: 0440
+{{- end }}

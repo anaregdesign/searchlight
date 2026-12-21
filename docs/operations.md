@@ -2,7 +2,7 @@
 
 [Issue #1](https://github.com/anaregdesign/searchlight/issues/1) · [Service](specification.md) · [Storage](storage.md) · [Glossary](glossary.md) · [Verification](verification.md)
 
-These requirements govern the future service and its release process. The repository currently contains the specification and a small Lean model. It does not install containers, workflows or infrastructure.
+See the [runbook](runbook.md), [CI checks](../.github/workflows/ci.yml), [service release](../.github/workflows/release.yml) and [chart release](../.github/workflows/release-helm.yml) for executable procedures.
 
 ## SL-19 · Service and dependencies
 

@@ -1,0 +1,124 @@
+syntax = "proto3";
+
+package searchlight.v1;
+
+// SearchlightService serves one authorized index per call. Discover its epoch
+// before submitting requests. A cutover requires a fresh DescribeIndex.
+service SearchlightService {
+  rpc DescribeIndex(DescribeIndexRequest) returns (DescribeIndexResponse);
+  rpc Write(WriteRequest) returns (WriteResponse);
+  rpc Get(GetRequest) returns (GetResponse);
+  rpc Analyze(AnalyzeRequest) returns (AnalyzeResponse);
+  rpc Search(SearchRequest) returns (SearchResponse);
+}
+
+message DescribeIndexRequest {
+  string index = 1;
+}
+
+message DescribeIndexResponse {
+  bytes epoch = 1;
+  repeated string fields = 2;
+  string analyzer = 3;
+  Limits limits = 4;
+}
+
+message Limits {
+  uint32 changes = 1;
+  uint32 document_bytes = 2;
+  uint32 document_units = 3;
+  uint32 query_bytes = 4;
+  uint32 query_units = 5;
+  uint32 term_bytes = 6;
+  uint32 page_size = 7;
+  uint32 cursor_bytes = 8;
+  uint32 message_bytes = 9;
+  uint32 id_bytes = 10;
+  uint32 fields = 11;
+}
+
+message Field {
+  string name = 1;
+  string text = 2;
+}
+
+message Put {
+  // A complete replacement. Field names must be unique.
+  repeated Field fields = 1;
+}
+
+message Delete {}
+
+// Versions are positive and monotone per ID, including deletes.
+message Change {
+  string id = 1;
+  uint64 version = 2;
+  oneof operation {
+    Put put = 3;
+    Delete delete = 4;
+  }
+}
+
+message WriteRequest {
+  string index = 1;
+  bytes epoch = 2;
+  repeated Change changes = 3;
+}
+
+message WriteResponse {}
+
+// Error detail. Reconcile or resubmit the exact logical batch.
+message CommitOutcomeUnknown {}
+
+message GetRequest {
+  string index = 1;
+  bytes epoch = 2;
+  string id = 3;
+}
+
+message GetResponse {
+  Change document = 1;
+}
+
+message AnalyzeRequest {
+  string index = 1;
+  bytes epoch = 2;
+  string text = 3;
+}
+
+message Atom {
+  uint32 width = 1;
+  // Each entry starts with the ASCII kind W, U or B, then the normalized text.
+  repeated string terms = 2;
+}
+
+message AnalyzeResponse {
+  repeated Atom atoms = 1;
+}
+
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_ALL = 1;
+  MODE_ANY = 2;
+  MODE_PHRASE = 3;
+}
+
+message SearchRequest {
+  string index = 1;
+  bytes epoch = 2;
+  string text = 3;
+  Mode mode = 4;
+  optional uint32 page_size = 5;
+  bytes cursor = 6;
+}
+
+message Hit {
+  string id = 1;
+  uint64 version = 2;
+  uint64 score_nanos = 3;
+}
+
+message SearchResponse {
+  repeated Hit hits = 1;
+  bytes next_cursor = 2;
+}

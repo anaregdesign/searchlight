@@ -1,6 +1,6 @@
 # Verification record and acceptance cases
 
-[Issue #1](https://github.com/anaregdesign/searchlight/issues/1) · [Service](specification.md) · [Storage](storage.md) · [Operations](operations.md) · [Glossary](glossary.md)
+[Implementation #2](https://github.com/anaregdesign/searchlight/issues/2) · [Issue #1](https://github.com/anaregdesign/searchlight/issues/1) · [Service](specification.md) · [Storage](storage.md) · [Operations](operations.md) · [Glossary](glossary.md)
 
 This record starts from [cba435f](https://github.com/anaregdesign/searchlight/commit/cba435f3dc3a12a25a2bfcbcbd43cb2b6283eca2). Run the checks against the model in the same checkout as these documents. Each row below is an acceptance criterion for the service. Entries in the evidence section specify the smaller subset already checked.
 
@@ -24,16 +24,27 @@ lake env lean -DwarningAsError=true Verify.lean
 
 The build, kernel replay and audit passed. The audit inspected 13 theorem declarations including generated ones. The four named theorems use only subsets of `propext`, `Classical.choice` and `Quot.sound`. Four isolated mutations broke their respective proofs. They set the deletion delta to zero, dropped a removal, allowed 64 blocks or allowed 17 partitions. The audit also rejected two changes independently, replacing a required theorem with a definition and adding an unused axiom.
 
-**Tested** at the specification level only. Recalculation of the four scores in SL-09 with 80-digit decimal logarithms and rational weights gave the listed integers. For example the first two weights are `88/73` and `1`. The row-size arithmetic in SL-11 follows the linked source layouts. No Searchlight executable exists to test.
+**Tested** with Go 1.26.11 and the following independent calculations. Recalculation of the four scores in SL-09 with 80-digit decimal logarithms and rational weights gave the listed integers. For example the first two weights are `88/73` and `1`. The row-size arithmetic in SL-11 follows the linked source layouts. [TestIntegration](../sdk/integration_test.go) also checks these exact scores through the SDK.
+
+| Requirements | Implementation checks at this revision |
+| --- | --- |
+| SL-01–SL-05, SL-10 | [TestIntegration](../sdk/integration_test.go) runs against disposable three-Store deployments in Direct and Gateway modes. Two Servers exercise version conflicts, grants, cursor binding, search visibility and restart. [Cursor tests](../server/internal/api/cursor_test.go) verify tampering and ambiguous results |
+| SL-06–SL-09 | [Unicode tests](../server/internal/index/normalize_test.go) check 20,034 normalization vectors, 766 grapheme vectors and 1,944 word vectors. [Matching](../server/internal/index/match_test.go) and [ranking](../server/internal/index/rank_test.go) include positional counterexamples, rounding and large intermediates |
+| SL-11–SL-18 | [Storage tests](../server/internal/store/store_test.go) and [fault injection](../server/internal/store/fault_test.go) exercise packed reads, merge, contention, interrupted writes, reclamation and reopen through a simulated Keyspace. The live suite also writes a 1,000-term document and tests cross-shard publication |
+| SL-19–SL-22 | [Compose and kind](../deploy/README.md) cover fresh initialization, Store unavailability, Gateway isolation and reinstall with retained volumes. Release jobs verify the actual published artifacts separately |
+
+Run `go test -race -count=1 ./...` and `scripts/check-differential.sh` from the root. The [Lean trace generator](../formal/Differential.lean) enumerates all 625 length-four histories over five possible changes to one ID. [TestLeanHistory](../server/internal/store/differential_test.go) drives production Write, Get, Search and merge against a simulated Keyspace. It compares 2,500 transitions with Lean membership and document frequencies. Replay and conflicting versions bring the total to 9,375 Write attempts. The 1,250 merges, score and version checks are additional regression assertions. Missing, reordered or duplicated rows fail the comparison.
+
+`formal/check-negative.sh` exercises the six deliberate proof and audit defects. `python3 formal/check-contracts.py --test` checks the requirement matrix and shared glossary, including negative examples. Use `--inventory` to review occurrences. The reviewed vocabulary lists general prose, identifier components and fixed literals, including example inputs. Register new contract terms with their own definitions and locations before updating the list.
 
 Two additional finite checks used temporary independent calculations.
 
-- **SL-06–SL-08.** Twenty inputs matched the expected query terms using Unicode 17.0.0 Scripts, ScriptExtensions, CaseFolding, Python `unicodedata2` 17.0.0 and `regex` 2026.12.10 for breaks. Use the 12 individual inputs in the SL-07 table, plus composed `Café`, `STRASSE`, `cafe`, `GO`, `東京 京駅`, `東京駅, GO`, `go go` and the 31-accent sequence below. Full Unicode conformance remains open.
+- **SL-06–SL-08.** Twenty inputs matched the expected query terms using Unicode 17.0.0 Scripts, ScriptExtensions, CaseFolding, Python `unicodedata2` 17.0.0 and `regex` 2026.12.10 for breaks. Use the 12 individual inputs in the SL-07 table, plus composed `Café`, `STRASSE`, `cafe`, `GO`, `東京 京駅`, `東京駅, GO`, `go go` and the 31-accent sequence below. The pinned vector checks above cover the standard data files. Language-specific relevance still needs evaluation.
 - **SL-14, SL-17.** For one term and one ID, enumerate all histories of length 2 through 7 over absent, one occurrence and two occurrences, starting absent. For each contiguous slice of at least two changes, keep its last emitted entry and sum its signed changes. Drop a removal only when the slice begins at the first change. In all 59,868 cases the resolved frequency equaled the final occurrence count and the delta sum equaled its presence bit. This check does not cover positions or competing writes.
 
 **Assumed** for SL-01–SL-05 and SL-11–SL-20 are trusted service identities, an exclusive Keyspace, correct source versions, fresh epochs, intact immutable references and the public Hitch v0.19.0 read and commit contracts. Check the selected [SDK implementation](https://github.com/anaregdesign/hitch/blob/v0.19.0/sdk/internal/kv/read.go#L33-L89) when changing pins. Safe progress needs a reachable quorum, fair scheduling, bounded contention and time and disk capacity for a merge. Safety must survive a worker stopping between any two calls.
 
-**Unverified** for every row is production conformance. The model has no text, encoded bytes, concurrency, disk, networking or service implementation. Its Boolean history assumes the right old and new states in publication order. It cannot prove the analyzer, numeric ranking, multi-ID statistics, stage protocol or recovery. No production CI, benchmark, release or cumulative verification level is claimed.
+**Unverified** are physical power-loss recovery, long-duration operation, source-specific synchronization, multi-host capacity and relevance on customer corpora. The model has no text, encoded bytes, concurrency, disk, networking or service implementation. Its Boolean history assumes the right old and new states in publication order. It cannot prove the analyzer, numeric ranking, multi-ID statistics, stage protocol or recovery. No cumulative verification level or production capacity is claimed.
 
 ## Acceptance matrix
 

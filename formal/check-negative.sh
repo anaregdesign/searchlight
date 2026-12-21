@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Apply one defect at a time in an isolated checkout, never in the working tree.
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp lean-toolchain lakefile.toml lake-manifest.json Verify.lean "$work/"
+for mutation in frequency membership staging publication assumption declaration; do
+  python3 - "$mutation" > "$work/Searchlight.lean" <<'PY'
+import sys
+from pathlib import Path
+
+edits = {
+    "frequency": ("true, false => -1", "true, false => 0"),
+    "membership": ("true, false  => [.removal]", "true, false  => []"),
+    "staging": ("blocks ≤ 48", "blocks ≤ 64"),
+    "publication": ("observed ≤ 16", "observed ≤ 17"),
+    "assumption": ("end Searchlight", "axiom unsupported : False\nend Searchlight"),
+    "declaration": ("theorem membership", "set_option linter.defProp false in\ndef membership"),
+}
+source = Path("Searchlight.lean").read_text()
+before, after = edits[sys.argv[1]]
+assert source.count(before) == 1
+print(source.replace(before, after))
+PY
+  (
+    cd "$work"
+    case "$mutation" in
+      assumption|declaration)
+        lake build
+        if lake env lean -DwarningAsError=true Verify.lean > log 2>&1; then
+          echo "Audit missed $mutation" >&2
+          exit 1
+        fi
+        grep -E 'depends on Searchlight.unsupported|Missing required theorem Searchlight.membership' log
+        ;;
+      *)
+        if lake build > log 2>&1; then
+          echo "Model accepted $mutation" >&2
+          exit 1
+        fi
+        grep 'error: Searchlight.lean:' log
+        ;;
+    esac
+  )
+done

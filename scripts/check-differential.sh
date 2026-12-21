@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Run against fresh output from the same model used for the proof audit.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+(
+    cd formal
+    lake build
+    lake env lean -DwarningAsError=true --run Differential.lean > "$tmp/traces"
+)
+SEARCHLIGHT_LEAN_TRACES="$tmp/traces" GOWORK=off go test -tags leandiff -race -count=1 -v \
+    -run '^TestLeanHistory$' ./server/internal/store | tee "$tmp/test"
+# A renamed or missing test must fail the check.
+grep -q '^--- PASS: TestLeanHistory ' "$tmp/test"

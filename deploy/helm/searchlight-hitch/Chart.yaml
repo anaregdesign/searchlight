@@ -1,0 +1,14 @@
+apiVersion: v2
+name: searchlight-hitch
+description: Searchlight multilingual full-text search with mTLS, three Hitch voters or a dedicated external Hitch deployment
+type: application
+version: 0.0.0
+appVersion: "v0.0.0"
+kubeVersion: ">=1.31.0-0"
+home: https://github.com/anaregdesign/searchlight
+sources:
+  - https://github.com/anaregdesign/searchlight
+  - https://github.com/anaregdesign/hitch
+keywords: [search, bm25, searchlight, hitch]
+annotations:
+  org.opencontainers.image.source: https://github.com/anaregdesign/searchlight

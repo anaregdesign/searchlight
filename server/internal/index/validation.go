@@ -1,0 +1,71 @@
+package index
+
+import (
+	"regexp"
+	"slices"
+	"unicode/utf8"
+)
+
+var (
+	namePattern = regexp.MustCompile("^[a-z][a-z0-9_-]{0,62}$")
+	idPattern   = regexp.MustCompile("^[A-Za-z0-9._~-]+$")
+)
+
+func ValidName(s string) bool { return namePattern.MatchString(s) }
+
+func ValidateID(id string) error {
+	if len(id) > 128 {
+		return ErrLimit
+	}
+	if !idPattern.MatchString(id) {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func ValidateConfig(c Config) error {
+	if !ValidName(c.Name) || (len(c.Epoch) != 0 && len(c.Epoch) != 16) || len(c.Fields) == 0 || len(c.Fields) > 16 ||
+		c.Partitions < 1 || c.Partitions > 16 || c.Partitions&(c.Partitions-1) != 0 {
+		return ErrInvalid
+	}
+	for i, f := range c.Fields {
+		if !ValidName(f) || (i > 0 && c.Fields[i-1] >= f) {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+// ValidateBatch validates the entire request before checking any prior version.
+func ValidateBatch(c Config, docs []Document) error {
+	if len(docs) == 0 {
+		return ErrInvalid
+	}
+	if len(docs) > 32 {
+		return ErrLimit
+	}
+	seen := make(map[string]bool, len(docs))
+	for _, doc := range docs {
+		if err := ValidateID(doc.ID); err != nil {
+			return err
+		}
+		if doc.Version == 0 || seen[doc.ID] || doc.Deleted != (len(doc.Fields) == 0) {
+			return ErrInvalid
+		}
+		seen[doc.ID] = true
+		if len(doc.Fields) > 16 {
+			return ErrLimit
+		}
+		total := 0
+		for k, v := range doc.Fields {
+			if !slices.Contains(c.Fields, k) || !utf8.ValidString(v) {
+				return ErrInvalid
+			}
+			total += len(v)
+			if total > 48<<10 {
+				return ErrLimit
+			}
+		}
+	}
+	return nil
+}
