@@ -6,6 +6,8 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,11 +49,15 @@ func TestDirectRemote(t *testing.T) {
 	var hc *hitch.Client
 	switch os.Getenv("SEARCHLIGHT_HITCH_MODE") {
 	case "direct":
-		var seeds []string
-		check(json.Unmarshal([]byte(os.Getenv("SEARCHLIGHT_HITCH_SEEDS")), &seeds))
 		c := hitch.DirectConfig{Credentials: credentials}
-		for i, origin := range seeds {
-			c.SeedStores = append(c.SeedStores, hitch.SeedStore{StoreID: uint64(i + 1), Origin: origin})
+		for entry := range strings.SplitSeq(os.Getenv("SEARCHLIGHT_HITCH_SEEDS"), ",") {
+			id, origin, ok := strings.Cut(entry, "=")
+			if !ok {
+				t.Fatal("expected explicit seed IDs")
+			}
+			n, e := strconv.ParseUint(id, 10, 64)
+			check(e)
+			c.SeedStores = append(c.SeedStores, hitch.SeedStore{StoreID: n, Origin: origin})
 		}
 		hc, err = hitch.NewDirectClient(c)
 	case "gateway":

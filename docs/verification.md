@@ -6,6 +6,8 @@ This record starts from [cba435f](https://github.com/anaregdesign/searchlight/co
 
 ## Evidence
 
+See the [environment contract](environment.md) for CFG-01 through CFG-07. Run `scripts/check-environment.sh` after the Lean build to check the ten additional claims and compare the Go loader with the model.
+
 **Proven** in [Lean 4.36.0](../formal/Searchlight.lean) with the [signature and dependency audit](../formal/Verify.lean).
 
 | Requirement | Theorem | Scope and assumptions |
@@ -105,7 +107,7 @@ Read a semantically valid input as having the right identity, grants, epoch and 
 | SL-19 | Hitch Direct and Gateway return identical results with separate grants and no local persistent volume | Unknown identities, invalid startup configuration and a Gateway deployment requiring Store access fail checks |
 | SL-20 | During a Hitch outage liveness stays 204 and readiness becomes 503. After drain all reservations are released | Saturate Search and verify bounded rejection, continued maintenance and no sensitive log fields |
 | SL-21 | Run a clean build, bindings comparison, proof audit, differential and integration checks at one commit | An obsolete binding, a hidden assumption or a missing trace fails the relevant job |
-| SL-22 | Install each exact module tag and test the published image by digest on a fresh fixture | Stop on wrong commit, missing architecture, incompatible format or failed chart upgrade |
+| SL-22 | Install each exact module tag and test the published image by digest on a fresh fixture | Stop on wrong commit, missing architecture, incompatible format or failed integration test |
 
 ## Planned verification by risk
 

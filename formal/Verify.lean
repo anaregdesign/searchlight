@@ -1,4 +1,5 @@
 import Lean
+import Configuration
 import Searchlight
 
 open Lean Searchlight

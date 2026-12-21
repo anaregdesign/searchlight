@@ -17,19 +17,8 @@ To run the tests instead, omit `--serve`. With no arguments `scripts/check-hitch
 
 Open the printed Prometheus URL during `--serve` to check the [scrape and latency queries](../docs/metrics.md).
 
-## Kubernetes
-
-See the [chart guide](helm/searchlight-hitch/README.md) for installation, required Secrets, external Hitch and upgrades. From a clean checkout with Helm, kind, kubectl and the Compose test prerequisites installed, run the following.
-
-```sh
-deploy/helm/check.sh
-deploy/helm/kind-smoke.sh
-```
-
-The first command lints, packages and renders the chart, including invalid and external connection cases. The second creates its own kind cluster and temporary kubeconfig. It installs in Hitch Direct mode, upgrades to two Servers using Gateway, then uninstalls and reinstalls against the same PVCs. SDK assertions run after each stage. The check removes this cluster on exit. It verifies the NetworkPolicy resources. Enforcing them in a deployment requires an appropriate CNI.
-
 ## Distribution
 
-The `server/vX.Y.Z` module release publishes the `vX.Y.Z` service image. The `pb` and `sdks/go` modules have independent tags. The [chart release workflow](../.github/workflows/release-helm.yml) uses a separate `chart/vX.Y.Z` tag. It checks the image's two platform entries and verifies the amd64 revision against the service tag, writes the digest into the packaged values and runs the upgrade test using that package. The publication job compares the pulled OCI archive byte-for-byte with the tested artifact.
+The [Server release](../.github/workflows/release.yml) publishes the `server/vX.Y.Z` module and `ghcr.io/anaregdesign/searchlight:vX.Y.Z` image. The `pb`, `sdks/go` and `sdks/go/direct` modules have independent tags. Use the [configuration reference](../docs/configuration.md) and [runbook](../docs/runbook.md) to set up your own deployment with dedicated Keyspaces.
 
-The Store, Gateway, Helm and kind checks adapt [Flashlight](https://github.com/anaregdesign/flashlight/tree/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28). See [its license](LICENSE.flashlight).
+The Store and Gateway checks adapt [Flashlight](https://github.com/anaregdesign/flashlight/tree/ed94002f3acbd85a9c5c5f902ac59a52d48cbe28). See [its license](LICENSE.flashlight).

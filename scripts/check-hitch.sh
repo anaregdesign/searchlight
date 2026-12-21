@@ -27,7 +27,7 @@ if [[ $1 == gateway ]]; then
     infrastructure+=(gateway)
 else
     export STORE_NET=edge HITCH_IDENTITY=coordinator
-    export SEARCHLIGHT_HITCH_SEEDS='["https://store-1:8443","https://store-2:8443","https://store-3:8443"]'
+    export SEARCHLIGHT_HITCH_SEEDS='1=https://store-1:8443,2=https://store-2:8443,3=https://store-3:8443'
 fi
 files=(--file deploy/compose/compose.yaml)
 if [[ -n ${SEARCHLIGHT_TEST_SUBNET:-} || -n ${SEARCHLIGHT_TEST_STORE_SUBNET:-} ]]; then
@@ -61,9 +61,7 @@ if ! compose pull --policy missing prometheus; then
     export PROMETHEUS_REPOSITORY=prom/prometheus
     compose pull --policy missing prometheus
 fi
-compose run --rm --no-deps --entrypoint /bin/promtool \
-    --volume "$PWD/deploy/helm/searchlight-hitch/prometheus.yaml:/chart-prometheus.yaml:ro" \
-    prometheus check config /chart-prometheus.yaml
+compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml
 compose up --detach "${infrastructure[@]}"
 if [[ $1 == gateway ]]; then
     docker network inspect "${project}_stores" | jq -e '
@@ -101,16 +99,30 @@ wait_status() {
     echo "Expected HTTP $want from $url, got $code" >&2
     return 1
 }
+# After a restart Docker Desktop can report ":0" before publishing the new
+# loopback port. Resolve it before constructing URLs for the whole test pass.
+published_address() {
+    local address i
+    for ((i=0; i<30; i++)); do
+        if address=$(compose port "$1" "$2") && [[ $address =~ ^127\.0\.0\.1:[1-9][0-9]*$ ]]; then
+            printf '%s\n' "$address"
+            return
+        fi
+        sleep 0.2
+    done
+    echo "No loopback port published for $1:$2" >&2
+    return 1
+}
 wait_servers() {
-    SEARCHLIGHT_TEST_URL="https://$(compose port server 8080)"
-    SEARCHLIGHT_TEST_PEER_URL="https://$(compose port peer 8080)"
+    SEARCHLIGHT_TEST_URL="https://$(published_address server 8080)"
+    SEARCHLIGHT_TEST_PEER_URL="https://$(published_address peer 8080)"
     export SEARCHLIGHT_TEST_URL SEARCHLIGHT_TEST_PEER_URL
     wait_status "$SEARCHLIGHT_TEST_URL/readyz" 204
     wait_status "$SEARCHLIGHT_TEST_PEER_URL/readyz" 204
     test -n "$(compose ps --status running -q maintenance)"
 }
 wait_servers
-prometheus="http://$(compose port prometheus 9090)"
+prometheus="http://$(published_address prometheus 9090)"
 wait_samples() {
     local query=$1 expected=$2 reply i
     for ((i=0; i<30; i++)); do

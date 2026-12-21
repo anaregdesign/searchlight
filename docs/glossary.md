@@ -119,7 +119,7 @@ The use column identifies the defining requirements. These terms apply across th
 | G89 | admission | Reserving finite capacity to run an operation. A drain stops new admissions before shutdown. | SL-20 |
 | G90 | readiness | Ability to serve the configured indexes. Liveness checks only whether the process responds. | SL-20 |
 | G91 | CI | Automated checks required for proposed changes and releases. | SL-21 |
-| G92 | release | Versioned distribution of a Go module, Server image, chart or recorded set of these artifacts. | SL-22 |
+| G92 | release | Versioned distribution of a Go module, Server image or recorded set of these artifacts. | SL-22 |
 | G93 | differential trace | Sequence of inputs and observations compared between an independent model and a production path. | SL-21 |
 | G94 | connector | Application process that propagates source changes and reconciles delivery gaps. | SL-01 |
 | G95 | grant | Permission for a principal to exercise a specified role on a named index. | SL-02 |
@@ -134,7 +134,7 @@ The use column identifies the defining requirements. These terms apply across th
 | G104 | atomic | All logical changes become visible together at a single point or none become visible. | SL-04, SL-15 |
 | G105 | cut | Fixed observation boundary of a Hitch backup. It gives no external source progress guarantee. | SL-18 |
 | G106 | source checkpoint | Position through which every relevant source change is known to be reflected in the restored state or superseded there. | SL-18 |
-| G107 | subproject | Separately versioned Go module or deployment chart within this repository. | SL-19, SL-22 |
+| G107 | subproject | Separately versioned Go module or Node.js package within this repository. | SL-19, SL-22 |
 | G108 | histogram | Cumulative observation counts at fixed upper bounds, with a sum and total count. Durations use seconds. | SL-20 |
 | G109 | scrape | Collection of one process's metrics by Prometheus over authenticated HTTPS. | SL-20 |
 | G110 | candidate | Document ID with a live query posting presented for scoring before positional and cursor checks. | SL-09, SL-20 |
@@ -165,4 +165,4 @@ The use column identifies the defining requirements. These terms apply across th
 
 “Must”, “require” and imperatives are binding. “May” grants permission and “prefer” indicates a choice that can change without changing the observable contract. “At most” and “through” include the limit. “Exceeds” means strictly greater. “Before” and “after” refer to the event order in the named history. “Fresh” reads begin after the acknowledged write in question. A repeated request with an identical effect need not re-execute it.
 
-Protocol and implementation names such as ConnectRPC, Protobuf, mTLS, Raft, Buf, Lean and Helm identify the named external technologies. An unqualified RPC name denotes Searchlight. An identifier qualified by another product retains that product's contract. Operations, status constants and transition labels use the spelling at their definition. Ordinary related verbs in prose describe actions.
+Protocol and implementation names such as ConnectRPC, Protobuf, mTLS, Raft, Buf and Lean identify the named external technologies. An unqualified RPC name denotes Searchlight. An identifier qualified by another product retains that product's contract. Operations, status constants and transition labels use the spelling at their definition. Ordinary related verbs in prose describe actions.
