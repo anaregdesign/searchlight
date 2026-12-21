@@ -8,10 +8,11 @@ import (
 
 	"github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/index"
+	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/store"
 )
 
-// Rebuild copies a frozen index, including delete versions. It never changes
-// grants or serving routes. The operator must fence both histories throughout.
+// Rebuild copies a frozen index, including delete versions. After verification it switches
+// the active epoch inside the same Namespace. The operator must fence both histories throughout.
 func Rebuild(ctx context.Context, client *sdk.Client, src, dest Index) error {
 	if err := ValidateRebuild(src, dest); err != nil {
 		return err
@@ -19,15 +20,13 @@ func Rebuild(ctx context.Context, client *sdk.Client, src, dest Index) error {
 	if client == nil {
 		return errors.New("missing Hitch client")
 	}
-	source, e := openIndex(ctx, client, src, false)
+	space, e := client.Keyspace(index.Keyspace(src.Namespace))
 	if e != nil {
 		return e
 	}
-	target, e := openIndex(ctx, client, dest, true)
-	if e != nil {
-		return e
-	}
-	return copyFrozen(ctx, source, target)
+	from, _ := src.config()
+	to, _ := dest.config()
+	return store.Rebuild(ctx, space, from, to, func(ctx context.Context, s, t *store.Store) error { return copyFrozen(ctx, s, t) })
 }
 
 type inventory interface {
@@ -113,8 +112,8 @@ func copyFrozen(ctx context.Context, source inventory, target destination) error
 
 // ValidateRebuild checks both histories before the destination can be created.
 func ValidateRebuild(src, dest Index) error {
-	if src.Name != dest.Name || src.Keyspace == dest.Keyspace || src.Epoch == "" || dest.Epoch == "" || src.Epoch == dest.Epoch {
-		return errors.New("rebuild requires the same index name, distinct Keyspaces and two explicit, distinct epochs")
+	if src.Name != dest.Name || src.Namespace != dest.Namespace || src.Epoch == "" || dest.Epoch == "" || src.Epoch == dest.Epoch {
+		return errors.New("rebuild requires the same Namespace and index name and two explicit, distinct epochs")
 	}
 	if _, err := src.config(); err != nil {
 		return fmt.Errorf("invalid rebuild source: %w", err)

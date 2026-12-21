@@ -145,7 +145,7 @@ func TestSharedCacheKeepsHeadsAuthoritative(t *testing.T) {
 	}
 	// Another server publishes into the same Keyspace. Only the new
 	// lexicon is fetched. The obsolete posting is masked immediately.
-	other, err := open(t.Context(), kv, s.Config(), false)
+	other, err := registered(t.Context(), kv, s.Config(), false, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

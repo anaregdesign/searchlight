@@ -11,7 +11,7 @@ import (
 )
 
 func TestExplicitConfiguration(t *testing.T) {
-	i := Index{Name: "articles", Keyspace: "main", Fields: []string{"body"}}
+	i := Index{Name: "articles", Namespace: "main", Fields: []string{"body"}}
 	cfg, e := i.config()
 	if e != nil || cfg.Partitions != 1 {
 		t.Fatalf("default partitions: %v %v", cfg, e)
@@ -57,7 +57,7 @@ func TestExplicitMaintenance(t *testing.T) {
 		t.Fatal(e)
 	}
 	p.result = index.ErrCorrupt
-	if e := m.RunWorkers(t.Context(), func(error) { t.Fatal("must stop on corruption") }); e != index.ErrCorrupt || p.calls != 3 {
+	if e := m.RunWorkers(t.Context(), func(error) { t.Fatal("must stop on corruption") }); !errors.Is(e, index.ErrCorrupt) || p.calls != 3 {
 		t.Fatal(e)
 	}
 }

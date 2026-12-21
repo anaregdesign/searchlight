@@ -10,99 +10,103 @@ import (
 	"github.com/anaregdesign/searchlight/sdks/go/direct/internal/store"
 )
 
-type request struct {
-	name string
-	err  error
-	done chan bool
+var (
+	errMarker = errors.New("invalid maintenance delivery")
+	errPass   = errors.New("maintenance pass failed")
+)
+
+type receive func(context.Context) (*hitch.Delivery, func(context.Context, []byte) error, error)
+type markerTarget struct {
+	name     string
+	validate func([]byte, []byte) bool
+}
+type subscription struct {
+	receive receive
+	targets map[uint32]markerTarget
+	retry   time.Duration
 }
 
-type subscription func(context.Context, func() bool) error
-
-// Request one pass per delivered range. Cancellation must also interrupt a
-// sender waiting for its turn or a reader waiting for the pass to finish.
-func watch(ctx context.Context, feed subscription, name string, out chan<- request) {
-	pass := func(err error) bool {
-		r := request{name, err, make(chan bool, 1)}
-		select {
-		case out <- r:
-		case <-ctx.Done():
-			return false
-		}
-		select {
-		case ok := <-r.done:
-			return ok
-		case <-ctx.Done():
-			return false
-		}
-	}
-	backoff := time.Second
-	for ctx.Err() == nil {
-		err := feed(ctx, func() bool {
-			// A live delivery ends any prior reconnect backoff.
-			backoff = time.Second
-			return pass(nil)
-		})
-		if ctx.Err() != nil {
-			return
-		}
-		// Expired Group offsets cannot be reset by an ordinary subscriber.
-		// Re-read authoritative heads and stages even if no event is available.
-		if !errors.Is(err, errPass) {
-			pass(err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(backoff):
-			backoff = min(8*time.Second, 2*backoff)
-		}
-	}
-}
-
-var errPass = errors.New("maintenance pass failed")
-
-func newSubscription(space *hitch.Keyspace) subscription {
+// Keep the same Consumer when the pool rotates the stream. Closing a stream
+// never relinquishes an assignment or extends an outstanding range.
+func newSubscription(space *hitch.Keyspace) *subscription {
 	consumer := "searchlight-" + rand.Text()
-	return func(ctx context.Context, pass func() bool) error {
-		sub := hitch.Subscription{TopicID: store.MaintenanceTopic, Group: "searchlight-maintain", Consumer: consumer}
+	return &subscription{targets: make(map[uint32]markerTarget), receive: func(ctx context.Context) (*hitch.Delivery, func(context.Context, []byte) error, error) {
+		sub := hitch.Subscription{TopicID: store.MaintenanceTopic, Group: "searchlight-maintain", Consumer: consumer, MaxInFlight: 1}
 		state, err := space.Inspect(ctx, sub)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		if state.OffsetExpired || state.NextOffset < state.OldestOffset {
-			return hitch.ErrOffsetExpired
+			return nil, nil, hitch.ErrOffsetExpired
+		}
+		if state.Partitions != 1 || state.GetPolicy().GetProtected() {
+			return nil, nil, errMarker
 		}
 		sub.ClusterIncarnation, sub.Generation = state.Incarnation, state.Generation
-		stream, err := space.Subscribe(ctx, sub, nil, 128, 128<<10)
+		// Bound idle waits, including reconnect. A pending delivery uses the
+		// durable position. Never infer completion from an empty frame.
+		limit := 350 * time.Millisecond
+		if state.NextOffset < state.EndOffset {
+			limit = 3 * time.Second
+		}
+		receiveCtx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		stream, err := space.Subscribe(receiveCtx, sub, nil, 8, 128<<10)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		defer stream.Close()
-		return consume(ctx, stream.Receive, pass, func(token []byte) error {
-			_, err := space.Ack(ctx, sub, token)
-			return err
-		})
-	}
+		for {
+			d, err := stream.Receive()
+			if err != nil {
+				if errors.Is(receiveCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil && state.NextOffset == state.EndOffset {
+					return nil, nil, nil
+				}
+				return nil, nil, err
+			}
+			if len(d.Events) == 0 {
+				continue
+			}
+			return d, func(ackCtx context.Context, token []byte) error {
+				_, err := space.Ack(ackCtx, sub, token)
+				return err
+			}, nil
+		}
+	}}
 }
 
-func consume(ctx context.Context, receive func() (*hitch.Delivery, error), pass func() bool, ack func([]byte) error) error {
-	for ctx.Err() == nil {
-		d, err := receive()
-		if err != nil {
-			return err
+// Validate the entire range before scheduling any target. The same opaque
+// token is used once, after every distinct target has completed.
+func (s *subscription) consume(ctx context.Context, d *hitch.Delivery, pass func(string) error, ack func(context.Context, []byte) error) error {
+	if d == nil || len(d.Events) == 0 {
+		return nil
+	}
+	if len(d.AckToken) == 0 || d.OffsetExpired || len(d.Events) > 8 {
+		return errMarker
+	}
+	names := make([]string, 0, len(d.Events))
+	seen := map[string]bool{}
+	for i, ev := range d.Events {
+		pub := ev.GetPublication()
+		target, ok := s.targets[store.MarkerHandle(pub.GetKey())]
+		if !ok || pub.TopicId != store.MaintenanceTopic || ev.Offset != d.NextOffset+uint64(i) || !target.validate(pub.Key, pub.Payload) {
+			return errMarker
 		}
-		if len(d.Events) == 0 {
-			continue
+		if !seen[target.name] {
+			seen[target.name] = true
+			names = append(names, target.name)
 		}
-		if !pass() {
-			return errPass
+	}
+	for _, name := range names {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err := ack(d.AckToken); err != nil {
+		if err := pass(name); err != nil {
 			return err
 		}
 	}
-	return ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return ack(ctx, d.AckToken)
 }

@@ -1,6 +1,6 @@
 {
   "name": "searchlight-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TypeScript client for Searchlight full-text search on Node.js and Bun",
   "license": "UNLICENSED",
   "type": "module",

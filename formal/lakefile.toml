@@ -1,5 +1,5 @@
 name = "searchlight"
-defaultTargets = ["Maintenance", "Hosting", "Authentication", "ServiceOperations", "Configuration", "Searchlight", "ClientParity"]
+defaultTargets = ["Namespaces", "Maintenance", "Hosting", "Authentication", "ServiceOperations", "Configuration", "Searchlight", "ClientParity"]
 leanOptions = { warningAsError = true }
 
 [[lean_lib]]
@@ -26,3 +26,6 @@ leanOptions = { warningAsError = true }
 
 [[lean_lib]]
 name = "Maintenance"
+
+[[lean_lib]]
+name = "Namespaces"

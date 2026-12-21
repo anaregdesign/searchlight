@@ -13,9 +13,9 @@ const writer = connect(process.env.SEARCHLIGHT_TEST_URL, "writer");
 const reader = connect(process.env.SEARCHLIGHT_TEST_PEER_URL, "reader");
 
 // Read a document written by the Go SDK through the other Server.
-const { epoch } = await reader.describeIndex("articles");
+const { epoch } = await reader.describeIndex("main", "articles");
 const { hits } = await reader.search({
-  index: "articles", epoch, text: "東京駅 go", mode: Mode.PHRASE, returnFields: ["body"],
+  namespace: "main", index: "articles", epoch, text: "東京駅 go", mode: Mode.PHRASE, returnFields: ["body"],
 });
 assert.equal(hits.length, 1);
 assert.equal(hits[0].id, "station");
@@ -23,7 +23,7 @@ assert.equal(hits[0].fields[0].text, "東京駅, GO");
 
 // Keep writes isolated from the scoring and rebuild assertions on articles.
 const index = "secondary";
-const route = { index, epoch: (await writer.describeIndex(index)).epoch };
+const route = { namespace: "main", index, epoch: (await writer.describeIndex("main", index)).epoch };
 const id = "node";
 const version = 2n ** 53n + 1n;
 const text = "Ｇｏ東京駅";

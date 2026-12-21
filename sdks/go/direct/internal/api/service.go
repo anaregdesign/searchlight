@@ -40,7 +40,7 @@ func access(set []string, id string) bool {
 	return false
 }
 
-func (s *service) authorize(ctx context.Context, name string, epoch []byte, describe, write bool) (index.Backend, error) {
+func (s *service) authorize(ctx context.Context, namespace, name string, epoch []byte, describe, write bool) (index.Backend, error) {
 	id := principal(ctx)
 	if id == "" {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("client certificate required"))
@@ -48,10 +48,10 @@ func (s *service) authorize(ctx context.Context, name string, epoch []byte, desc
 	if len(name) > 63 {
 		return nil, status(index.ErrLimit)
 	}
-	if !index.ValidName(name) {
+	if !index.ValidNamespace(namespace) || !index.ValidName(name) {
 		return nil, status(index.ErrInvalid)
 	}
-	b := s.indexes[name]
+	b := s.indexes[index.Qualified(namespace, name)]
 	if !access(b.Writers, id) && (write || !access(b.Readers, id)) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("grant required"))
 	}
@@ -99,7 +99,7 @@ func status(err error) error {
 }
 
 func (s *service) DescribeIndex(ctx context.Context, r *connect.Request[pb.DescribeIndexRequest]) (*connect.Response[pb.DescribeIndexResponse], error) {
-	b, err := s.authorize(ctx, r.Msg.Index, nil, true, false)
+	b, err := s.authorize(ctx, r.Msg.Namespace, r.Msg.Index, nil, true, false)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +151,7 @@ func convert(changes []*pb.Change) ([]index.Document, error) {
 }
 
 func (s *service) Write(ctx context.Context, r *connect.Request[pb.WriteRequest]) (*connect.Response[pb.WriteResponse], error) {
-	b, err := s.authorize(ctx, r.Msg.Index, r.Msg.Epoch, false, true)
+	b, err := s.authorize(ctx, r.Msg.Namespace, r.Msg.Index, r.Msg.Epoch, false, true)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +169,7 @@ func (s *service) Write(ctx context.Context, r *connect.Request[pb.WriteRequest]
 }
 
 func (s *service) Get(ctx context.Context, r *connect.Request[pb.GetRequest]) (*connect.Response[pb.GetResponse], error) {
-	b, err := s.authorize(ctx, r.Msg.Index, r.Msg.Epoch, false, false)
+	b, err := s.authorize(ctx, r.Msg.Namespace, r.Msg.Index, r.Msg.Epoch, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +196,7 @@ func (s *service) Get(ctx context.Context, r *connect.Request[pb.GetRequest]) (*
 }
 
 func (s *service) Analyze(ctx context.Context, r *connect.Request[pb.AnalyzeRequest]) (*connect.Response[pb.AnalyzeResponse], error) {
-	if _, err := s.authorize(ctx, r.Msg.Index, r.Msg.Epoch, false, false); err != nil {
+	if _, err := s.authorize(ctx, r.Msg.Namespace, r.Msg.Index, r.Msg.Epoch, false, false); err != nil {
 		return nil, err
 	}
 	atoms, e := s.analyze("analyze", r.Msg.Text)
@@ -212,7 +212,7 @@ func (s *service) Analyze(ctx context.Context, r *connect.Request[pb.AnalyzeRequ
 
 func (s *service) Search(ctx context.Context, r *connect.Request[pb.SearchRequest]) (*connect.Response[pb.SearchResponse], error) {
 	req := r.Msg
-	b, err := s.authorize(ctx, req.Index, req.Epoch, false, false)
+	b, err := s.authorize(ctx, req.Namespace, req.Index, req.Epoch, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +240,7 @@ func (s *service) Search(ctx context.Context, r *connect.Request[pb.SearchReques
 	if err != nil {
 		return nil, status(err)
 	}
-	scope := cursorScope{principal(ctx), req.Index, req.Text, req.Epoch, q.Mode, q.Limit, q.ReturnFields}
+	scope := cursorScope{principal(ctx), index.Qualified(req.Namespace, req.Index), b.Config().ID, req.Text, req.Epoch, q.Mode, q.Limit, q.ReturnFields}
 	if len(req.Cursor) > 0 {
 		if err = s.signer.read(scope, req.Cursor, &q); err != nil {
 			return nil, status(err)

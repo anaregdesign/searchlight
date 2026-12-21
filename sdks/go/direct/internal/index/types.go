@@ -20,6 +20,7 @@ var (
 const Analyzer = "mixed-1"
 
 type Config struct {
+	ID         uint32
 	Name       string
 	Epoch      []byte
 	Fields     []string

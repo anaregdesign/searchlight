@@ -113,6 +113,9 @@ jobs:
       - name: Compare maintenance decisions with Lean
         run: ../scripts/check-maintenance.sh
 
+      - name: Compare Namespace and delivery decisions with Lean
+        run: ../scripts/check-namespaces.sh
+
       - name: Check specifications and client identities
         run: ../scripts/check-authentication.sh
 

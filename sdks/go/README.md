@@ -8,10 +8,10 @@ Use `*sdk.Client` for DescribeIndex, Write, Get, Analyze and Search. Choose a ro
 ## Install
 
 ```sh
-go get github.com/anaregdesign/searchlight/sdks/go@v0.3.0
+go get github.com/anaregdesign/searchlight/sdks/go@v0.4.0
 ```
 
-To upgrade, replace the final `/sdk` in imports with `/sdks/go`. The package name stays `sdk`. Run `go mod tidy` and test your application. Releases use GitHub tags such as `sdks/go/v0.3.0`.
+Use Server v0.8.0. Select the Namespace and index explicitly for all five operations. DescribeIndex returns the epoch for the other four calls.
 
 ## Search an index
 
@@ -32,12 +32,12 @@ func search(ctx context.Context, origin, ca, cert, key string) (*sdk.SearchRespo
         return nil, err
     }
     defer client.CloseIdleConnections()
-    info, err := client.DescribeIndex(ctx, "articles")
+    info, err := client.DescribeIndex(ctx, "main", "articles")
     if err != nil {
         return nil, err
     }
     return client.Search(ctx, &sdk.SearchRequest{
-        Index: "articles", Epoch: info.Epoch, Text: "東京駅 go",
+        Namespace: "main", Index: "articles", Epoch: info.Epoch, Text: "東京駅 go",
         Mode: sdk.Phrase, ReturnFields: []string{"body"},
     })
 }

@@ -52,8 +52,8 @@ func requireSamples(t *testing.T, h http.Handler, samples ...string) string {
 func TestPrivateMetricsRegistries(t *testing.T) {
 	b := &reportingBackend{probeBackend: &probeBackend{search: func(context.Context) error { return nil }}, age: 42}
 	bindings := map[string]Binding{
-		"articles": {Backend: b, Readers: []string{"spiffe://test/reader"}},
-		"books":    {Backend: &reportingBackend{probeBackend: &probeBackend{}}},
+		"main.articles": {Backend: b, Readers: []string{"spiffe://test/reader"}},
+		"books":         {Backend: &reportingBackend{probeBackend: &probeBackend{}}},
 	}
 	grants := []string{"spiffe://test/metrics"}
 	h := New(bindings, [32]byte{}, grants, Defaults())
@@ -87,14 +87,14 @@ func TestPrivateMetricsRegistries(t *testing.T) {
 			t.Errorf("worker metrics for %q returned %d", role, got)
 		}
 	}
-	worker.Observe("articles", 2*time.Second, nil)
-	worker.Observe("articles", time.Second, index.ErrCorrupt)
+	worker.Observe("main.articles", 2*time.Second, nil)
+	worker.Observe("main.articles", time.Second, index.ErrCorrupt)
 	worker.Observe("private", time.Second, nil)
 	report := requireSamples(t, worker,
 		"# TYPE searchlight_maintenance_duration_seconds histogram",
-		`searchlight_maintenance_duration_seconds_sum{index="articles",outcome="success"} 2`,
-		`searchlight_maintenance_duration_seconds_count{index="articles",outcome="error"} 1`,
-		`searchlight_stage_idle_seconds{index="articles"} 42`,
+		`searchlight_maintenance_duration_seconds_sum{index="main.articles",outcome="success"} 2`,
+		`searchlight_maintenance_duration_seconds_count{index="main.articles",outcome="error"} 1`,
+		`searchlight_stage_idle_seconds{index="main.articles"} 42`,
 		`searchlight_registered{index="books"} 1`,
 	)
 	if strings.Contains(report, "searchlight_rpc_") || strings.Contains(report, `searchlight_stage_idle_seconds{index="books"}`) {
@@ -113,7 +113,7 @@ func TestPrivateMetricsRegistries(t *testing.T) {
 		}
 	}
 	for _, text := range []string{"private", "!!!"} {
-		body, err := proto.Marshal(&pb.AnalyzeRequest{Index: "articles", Epoch: b.Config().Epoch, Text: text})
+		body, err := proto.Marshal(&pb.AnalyzeRequest{Namespace: "main", Index: "articles", Epoch: b.Config().Epoch, Text: text})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,9 +125,9 @@ func TestPrivateMetricsRegistries(t *testing.T) {
 		"# TYPE go_goroutines gauge",
 		"# TYPE searchlight_cache_hits_total counter",
 		"# TYPE searchlight_working_limit_bytes gauge",
-		`searchlight_cache_hits_total{index="articles"} 2`,
+		`searchlight_cache_hits_total{index="main.articles"} 2`,
 		`searchlight_registered{index="books"} 1`,
-		`searchlight_registered{index="articles"} 1`,
+		`searchlight_registered{index="main.articles"} 1`,
 		`searchlight_rpc_admission_capacity{pool="other"} 8`,
 		`searchlight_rpc_admission_rejections_total{pool="search",reason="draining"} 1`,
 		`searchlight_rpc_requests_total{code="ok",method="Search"} 1`,

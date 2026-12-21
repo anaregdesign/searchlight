@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp lean-toolchain lakefile.toml lake-manifest.json Verify.lean ClientParity.lean Configuration.lean ServiceOperations.lean Authentication.lean Hosting.lean Maintenance.lean "$work/"
+cp lean-toolchain lakefile.toml lake-manifest.json Verify.lean ClientParity.lean Configuration.lean ServiceOperations.lean Authentication.lean Hosting.lean Maintenance.lean Namespaces.lean "$work/"
 for mutation in frequency membership staging publication conjunct pictograph regional mark punctuation unrequested empty version late stale assumption declaration; do
   python3 - "$mutation" > "$work/Searchlight.lean" <<'PY'
 import sys

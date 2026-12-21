@@ -16,7 +16,7 @@ work=$(cd "$work" && pwd -P)
 project="searchlight-$(openssl rand -hex 8)"
 export SEARCHLIGHT_HITCH_MODE=$1 SEARCHLIGHT_TEST_DIR="$work/pki"
 export INCARNATION="$(openssl rand -hex 16)"
-export ARTICLE_SPACE=articles ARTICLE_PARTITIONS=2 ARTICLE_EPOCH="$(openssl rand -hex 16)"
+export ARTICLE_PARTITIONS=2 ARTICLE_EPOCH="$(openssl rand -hex 16)"
 local_image="$project:integration"
 export SEARCHLIGHT_TEST_IMAGE=${SEARCHLIGHT_TEST_IMAGE:-$local_image}
 unset SEARCHLIGHT_HITCH_SEEDS SEARCHLIGHT_HITCH_ENDPOINT SEARCHLIGHT_TEST_RESTART COMPOSE_PROFILES PROMETHEUS_REPOSITORY
@@ -234,7 +234,7 @@ registration() {
     compose config --format json | jq -cer '.services.initialize.environment.SEARCHLIGHT_INDEXES | fromjson | .[0]'
 }
 source_index=$(registration)
-export ARTICLE_SPACE=rebuilt ARTICLE_PARTITIONS=4 ARTICLE_EPOCH="$(openssl rand -hex 16)"
+export ARTICLE_PARTITIONS=4 ARTICLE_EPOCH="$(openssl rand -hex 16)"
 destination_index=$(registration)
 for attempt in first resume; do
     echo "Testing offline rebuild ($attempt)"

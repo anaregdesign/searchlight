@@ -168,7 +168,7 @@ def check_metrics(rows, calls):
             admitted[labels["operation"], labels["outcome"]] = count(value, metric)
         elif metric == "searchlight_rpc_admission_rejections_total":
             rejected[labels["pool"], labels["reason"]] = count(value, metric)
-        elif labels.get("index") == "articles":
+        elif labels.get("index") == "main.articles":
             if metric == "searchlight_blocks_read_total":
                 hitch["blocks read"] = count(value, metric)
             elif metric == "searchlight_hitch_request_duration_seconds_count":
@@ -237,7 +237,7 @@ def compare(base, candidate):
         lines.append(f"| {x['name']} | {x['operations']} | {x['rpcs']} → {y['rpcs']} | "
                      f"{x['p50_ms']:.2f} → {y['p50_ms']:.2f} | {x['p95_ms']:.2f} → {y['p95_ms']:.2f} | "
                      f"{throughput(x)} → {throughput(y)} | {ndcg} |")
-    lines.extend(("", "Prometheus totals for `articles` on the Server include retried Hitch calls.",
+    lines.extend(("", "Prometheus totals for `main.articles` on the Server include retried Hitch calls.",
                   "", "| Measurement | Baseline | Candidate |", "|---|---:|---:|"))
     for key in sorted(set(a) | set(b)):
         lines.append(f"| {key} | {a[key]} | {b[key]} |")

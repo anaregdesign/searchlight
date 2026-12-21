@@ -12,6 +12,8 @@ For your deployment, list each process as a separate scrape target. Mount the ap
 
 Check `up{job="searchlight"}` first. Expect one series equal to 1 per process, including the worker. A load balanced Service can mix counters from different processes. Use distinct targets for each replica. Require at least two samples before interpreting a rate. Separate deployments by namespace and job when sharing a collector. The examples assume a single deployment.
 
+The `index` label contains the Namespace and local index name separated by a dot, for example `main.articles`. Neither component permits a dot.
+
 ## Upgrade from v0.3.0
 
 [Issue #12](https://github.com/anaregdesign/searchlight/issues/12) adopts the [shared Prometheus contract](prometheus.md) in the Direct SDK and Server v0.4.0. Keep `job` and `instance` on the scrape target. Collect a fresh window after updating dashboards. During a rolling deployment, select `method!=""` in the handler histogram to exclude the old series.

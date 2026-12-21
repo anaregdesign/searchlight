@@ -11,8 +11,8 @@ import (
 )
 
 // Measure the adapter and SDK calls, excluding network, replication and storage
-// latency. No timed path performs maintenance. Reuse this file verbatim against
-// the baseline to compare the same workloads and counters.
+// latency. No timed path performs maintenance. Count physical block keys, including
+// the four-byte history prefix.
 type countedSpace struct {
 	*memorySpace
 	calls, blocks, applies int
@@ -25,7 +25,7 @@ func (m *countedSpace) BatchGet(ctx context.Context, r *sdk.BatchGetRequest) (*s
 func (m *countedSpace) BatchGetKeys(ctx context.Context, keys [][]byte) ([]*sdk.BatchGetResult, error) {
 	m.calls++
 	for _, key := range keys {
-		if len(key) == 15 {
+		if len(key) == 19 {
 			m.blocks++
 		}
 	}
@@ -59,7 +59,7 @@ func corpus(offset, count int, version uint64) []index.Document {
 func workload(b testing.TB, p int) (*Store, *countedSpace) {
 	b.Helper()
 	kv := &countedSpace{memorySpace: &memorySpace{data: map[string]*sdk.Record{}}}
-	s, e := open(b.Context(), kv, index.Config{Name: "articles", Fields: []string{"body", "title"}, Partitions: p}, true)
+	s, e := registered(b.Context(), kv, index.Config{Name: "articles", Fields: []string{"body", "title"}, Partitions: p}, true, false, nil)
 	if e != nil {
 		b.Fatal(e)
 	}
@@ -126,7 +126,7 @@ func BenchmarkStoreWorkload(b *testing.B) {
 					b.StopTimer()
 					kv.data = maps.Clone(seed)
 					prev := kv.calls
-					target, e := open(b.Context(), kv, s.Config(), false)
+					target, e := registered(b.Context(), kv, s.Config(), false, false, nil)
 					if e != nil {
 						b.Fatal(e)
 					}

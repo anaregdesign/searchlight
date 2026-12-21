@@ -33,7 +33,7 @@ func (l *lostResponse) Write(context.Context, []index.Document) error {
 func TestDirectRejectionAndUnknownOutcome(t *testing.T) {
 	b := new(lostResponse)
 	const uri = "spiffe://test/writer"
-	h := New(map[string]Binding{"articles": {Backend: b, Writers: []string{uri}}}, [32]byte{}, nil, Defaults())
+	h := New(map[string]Binding{"main.articles": {Backend: b, Writers: []string{uri}}}, [32]byte{}, nil, Defaults())
 	client := func(id string) *sdk.Client {
 		t.Helper()
 		c, err := sdk.NewClientWithBackend(h.Local(id))
@@ -44,7 +44,7 @@ func TestDirectRejectionAndUnknownOutcome(t *testing.T) {
 	}
 	writer := client(uri)
 	makeRequest := func(text string) *sdk.WriteRequest {
-		return &sdk.WriteRequest{Index: "articles", Epoch: make([]byte, 16), Changes: []*sdk.Change{sdk.Put("a", 1, &sdk.Field{Name: "body", Text: text})}}
+		return &sdk.WriteRequest{Namespace: "main", Index: "articles", Epoch: make([]byte, 16), Changes: []*sdk.Change{sdk.Put("a", 1, &sdk.Field{Name: "body", Text: text})}}
 	}
 	denied := client("spiffe://test/reader")
 	ctx := context.WithValue(t.Context(), identityKey{}, uri)
@@ -107,7 +107,7 @@ func TestDirectAndRPCShareAdmission(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := h.Local("spiffe://test/reader").Search(ctx, connect.NewRequest(&pb.SearchRequest{Index: "articles", Epoch: make([]byte, 16), Text: "test"}))
+		_, err := h.Local("spiffe://test/reader").Search(ctx, connect.NewRequest(&pb.SearchRequest{Namespace: "main", Index: "articles", Epoch: make([]byte, 16), Text: "test"}))
 		done <- err
 	}()
 	select {

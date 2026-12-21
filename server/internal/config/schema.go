@@ -49,8 +49,8 @@ var (
 		scope: allCommands, rule: required, parse: nonempty,
 	})
 	indexes = declare(variable[[]direct.Index]{
-		name: "SEARCHLIGHT_INDEXES", meaning: "Index registrations with distinct names and dedicated Hitch Keyspaces",
-		format: "nonempty JSON array", example: `[{"name":"articles","keyspace":"main","fields":["body"],"epoch":"234567890abcdef1234567890abcdef1"}]`,
+		name: "SEARCHLIGHT_INDEXES", meaning: "Index registrations with distinct names within each Namespace",
+		format: "nonempty JSON array", example: `[{"name":"articles","namespace":"main","fields":["body"],"epoch":"234567890abcdef1234567890abcdef1"}]`,
 		scope: allCommands, rule: required, parse: registrations,
 	})
 	listenAddr = declare(variable[string]{
@@ -120,7 +120,7 @@ var (
 	})
 	rebuildSource = declare(variable[direct.Index]{
 		name: "SEARCHLIGHT_REBUILD_SOURCE", meaning: "Source index registration with an explicit epoch",
-		format: "JSON object", example: `{"name":"articles","keyspace":"old","fields":["body"],"epoch":"1234567890abcdef1234567890abcdef"}`,
+		format: "JSON object", example: `{"name":"articles","namespace":"main","fields":["body"],"epoch":"1234567890abcdef1234567890abcdef"}`,
 		scope: Rebuild, rule: required, parse: decode[direct.Index],
 	})
 )

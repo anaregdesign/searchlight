@@ -3,14 +3,14 @@
 Search multilingual text, write versioned documents and inspect the terms produced by Searchlight's analyzer. This ESM package includes TypeScript declarations. It targets Node.js 22+ and Bun 1.3.14.
 
 ```sh
-npm install --save-exact searchlight-sdk@0.1.0
+npm install --save-exact searchlight-sdk@0.2.0
 ```
 
-To install from a checkout, run `npm ci --ignore-scripts && npm pack` in `sdks/node`. In your application directory run `npm install /path/to/searchlight/sdks/node/searchlight-sdk-0.1.0.tgz`.
+To install from a checkout, run `npm ci --ignore-scripts && npm pack` in `sdks/node`. In your application directory run `npm install /path/to/searchlight/sdks/node/searchlight-sdk-0.2.0.tgz`.
 
 ## Write and search
 
-Use a writer identity with access to the `articles` index. The certificate must have one URI SAN. Pass the HTTPS origin and PEM credentials to a reusable `Client`. For a disposable deployment, run `scripts/check-hitch.sh direct --serve` from the [repository](https://github.com/anaregdesign/searchlight) and keep that terminal open.
+Use a writer identity with access to the `articles` index in Namespace `main`. The certificate must have one URI SAN. Pass the HTTPS origin and PEM credentials to a reusable `Client`. For a disposable deployment, run `scripts/check-hitch.sh direct --serve` from the [repository](https://github.com/anaregdesign/searchlight) and keep that terminal open.
 
 Save this as `search.mjs` in your application and run `node search.mjs HTTPS_URL WRITER_DIRECTORY` with the two values printed by the script.
 
@@ -25,9 +25,10 @@ const client = new Client({
   baseUrl, ca: pem("ca"), cert: pem("cert"), key: pem("key"),
 });
 
+const namespace = "main";
 const index = "articles";
-const { epoch } = await client.describeIndex(index);
-const route = { index, epoch };
+const { epoch } = await client.describeIndex(namespace, index);
+const route = { namespace, index, epoch };
 const changes = [{
   type: "put", id: "station", version: 1n,
   fields: [{ name: "body", text: "東京駅, Go" }],

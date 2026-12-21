@@ -4,7 +4,7 @@
 
 Searchlight indexes versioned copies of text. The application owns the source documents, selects visible fields and checks user access.
 
-[Issue #14](https://github.com/anaregdesign/searchlight/issues/14) tracks the authentication change and documentation checks. The [Namespace target](#namespace-target) describes a future change to SL-02 and storage. Use the existing contract for deployed releases.
+[Issue #14](https://github.com/anaregdesign/searchlight/issues/14) tracks the authentication change and documentation checks. The [Namespace contract](#namespace) applies to SL-02 and storage.
 
 ## Common glossary
 
@@ -42,15 +42,9 @@ claims, executable tests, assumptions and remaining limits.
 
 ## Migration
 
-Direct SDK and Server v0.5.0 apply the same URI checks to index and
-metrics grants. Replace invalid grants and reissue ambiguous certificates.
-A missing scrape identity can produce 401. Probes on the Server still
-accept HTTPS without a client certificate. The maintenance listener requires
-a verified client certificate. Existing Remote SDKs keep their APIs.
-See the [runbook](runbook.md) and [scrape setup](metrics.md).
-
-See [configuration](configuration.md) for the generated settings reference
-and [Prometheus](prometheus.md) for dashboard changes.
+Provision an empty Keyspace per Namespace and use this release’s client,
+worker and Server contracts together. [Configuration](configuration.md)
+lists the required settings. See the [runbook](runbook.md) for initialization.
 
 ## Product contract
 
@@ -78,9 +72,9 @@ The direct path is application → Searchlight → Hitch SDK → Stores. No othe
 
 ## SL-02 · Routing and isolation
 
-An operator registers each index name against a distinct, exclusively owned Keyspace. Issue a fresh, never-reused epoch for each initialization. Names match `^[a-z][a-z0-9_-]{0,62}$`. No implicit index, wildcard grant or cross-index query exists. An authorized **reader** can read all text and hits in the index. A **writer** can write and inspect versions through the same Get operation and therefore needs permission to read the text too. An **operator** initializes and maintains data through separate tooling. Grants are explicit per index and role.
+An operator registers each index name within a Namespace. One Namespace owns one Keyspace. Issue a fresh, never-reused epoch for each initialization. Index names match `^[a-z][a-z0-9_-]{0,62}$`. No implicit index, wildcard grant or cross-index query exists. An authorized **reader** can read all text and hits in the index. A **writer** can write and inspect versions through the same Get operation and therefore needs permission to read the text too. An **operator** initializes and maintains data through separate tooling. Grants are explicit per index and role.
 
-The public interface uses unary ConnectRPC with binary Protobuf in `searchlight.v1`. Every request contains `index`. DescribeIndex returns the 16-byte epoch, sorted field names, analyzer identifier and limits. All other requests must include that epoch. The Server checks identity and grants before revealing index existence. Reject an ungranted request with `PERMISSION_DENIED`, a granted but unregistered name with `NOT_FOUND` and a different epoch with `FAILED_PRECONDITION`. Never redirect an old request to a new history.
+The public interface uses unary ConnectRPC with binary Protobuf in `searchlight.v1`. Every request contains `namespace` (field 10) and `index` (field 1). DescribeIndex returns the 16-byte epoch, sorted field names, analyzer identifier and limits. All other requests must include that epoch. The Server checks identity and grants before revealing index existence. Reject an ungranted request with `PERMISSION_DENIED`, a granted but unregistered name with `NOT_FOUND` and a different epoch with `FAILED_PRECONDITION`. Never redirect an old request to a new history.
 
 | RPC | Input beyond routing | Successful result |
 | --- | --- | --- |
@@ -206,21 +200,19 @@ Authenticate the opaque cursor using a shared Server key. Resend query text on e
 
 The initial scope excludes field boosts, structured filters, snippets, wildcard or fuzzy expansion, semantic vectors, automatic ingestion and cross-index ranking. Changes to analysis or ranking require a new epoch.
 
-## Namespace target
+## Namespace
 
-[Issue #20](https://github.com/anaregdesign/searchlight/issues/20) · [Camp #1](https://github.com/anaregdesign/camp/issues/1) · [Glossary G143–G150](glossary.md#namespace-target)
+[Issue #20](https://github.com/anaregdesign/searchlight/issues/20) · [Camp #1](https://github.com/anaregdesign/camp/issues/1) · [Glossary G143–G150](glossary.md#namespace)
 
 An operator registers `articles` and `reviews` in Namespace `flint`. A caller can store document ID `a` in both indexes and search either one independently. Searchlight reserves one Hitch Keyspace, `searchlight.flint`.
 
-**Planned breaking release.** Start with empty storage and one contract for clients, servers and workers. Delete compatibility-only SDK methods, API routes, wire decoders, settings, adapters, aliases, fallbacks and dual reads or writes.
+**Breaking release.** Start with empty storage and one contract for clients, servers and workers. Delete compatibility-only SDK methods, API routes, wire decoders, settings, adapters, aliases, fallbacks and dual reads or writes.
 
-**Background.** [Released baseline fb15602](https://github.com/anaregdesign/searchlight/tree/fb15602659ee5ab0393c873bdc907a0f0e35b3aa) implements SL-02, [SL-11 through SL-18](storage.md) and [SL-EVT-01 through SL-EVT-03](maintenance.md).
-
-| Input | Released behavior | Target |
-| --- | --- | --- |
-| Register two indexes in one Keyspace | [ValidateIndexes](../sdks/go/direct/index.go) rejects the second | One Namespace declaration with two distinct index names succeeds |
-| Register `articles` in `flint` and `preview` | One registry keyed by index name rejects duplicates | Two separate histories |
-| DescribeIndex with only `articles` | The registered name selects the index after access checks | Reject the missing Namespace even with a single registration |
+| Input | Result |
+| --- | --- |
+| Register `a` and `ab` in one Namespace | One Keyspace, two distinct histories |
+| Register `articles` in `flint` and `preview` | Two Keyspaces and two separate histories |
+| DescribeIndex with only `articles` | Reject the missing Namespace even with a single registration |
 
 ### SL-NS-01 · Names and reservations
 
@@ -240,17 +232,15 @@ Scope routing and reads to the selected index. Bind the SL-10 cursor to the Bind
 
 ### SL-NS-03 · Isolate each history
 
-Every released index uses manifest key `00 01` and first head key `01 10`. [Initialization](../sdks/go/direct/internal/store/store.go) checks the entire Keyspace for existing records. Removing the duplicate check would leave these collisions.
-
 Reserve a separate management range for the layout and index registrations. Validate the mapping from name to index ID and current epoch on open. Cache it for that history. Use a distinct prefix for each history. No index prefix may begin with another or overlap the management range.
 
 Include that prefix in all index keys, checks, mutations and publication keys. For a prefix `pfx`, restrict every index Scan, including empty checks and recovery, to `[pfx, nextPrefix(pfx))` using the exclusive upper bound in SL-12. Keep the bounds through pagination. Reject out-of-range responses. Scope cache entries and maintenance observations to that history. Check encoded size before submission and preserve one atomic publication.
 
-One option is a four-byte index handle mapped immutably to the index ID and full epoch. Reserve a finite upper bound, allocate a new handle on rebuild and reject exhaustion. This option keeps the compact block identity inside each new value. A normal Write can advance a head generation without changing the epoch. Initialize `ab` alongside `a`, reclaim `a` and confirm `ab` is unchanged. Ordinary reads and writes must require no extra storage lookup to resolve the prefix.
+Use a four-byte index handle with an immutable mapping to the index ID and full epoch. Reserve a finite upper bound, allocate a new handle on rebuild and reject exhaustion. This keeps the compact block identity inside each new value. A normal Write can advance a head generation without changing the epoch. Initialize `ab` alongside `a`, reclaim `a` and confirm `ab` is unchanged. Ordinary reads and writes must require no extra storage lookup to resolve the prefix.
 
 ### SL-NS-04 · Shared maintenance
 
-The current [subscription](../sdks/go/direct/notifications.go) treats a whole delivery as work for one index. In a shared Keyspace, that would let a pass for `a` acknowledge work for `ab`. Use one subscription per enabled Binding. Keep opt-in notifications per index. Use one replay Topic `searchlight-maintenance` with a single partition numbered zero and Group `searchlight-maintain` per such Keyspace. Configure bounded retention before Hitch bootstrap. Leave `retain_until_ack` off.
+Use one [subscription](../sdks/go/direct/notifications.go) per enabled Binding. Keep opt-in notifications per index. Use one replay Topic `searchlight-maintenance` with a single partition numbered zero and Group `searchlight-maintain` per such Keyspace. Configure bounded retention before Hitch bootstrap. Leave `retain_until_ack` off.
 
 Only a Write that changes visible state attaches one versioned marker with index ID and epoch to the first changed head in the final Apply. Never remove the marker on retry.
 
@@ -266,10 +256,10 @@ Serving and maintenance open initialized indexes only. On restart, verify the re
 
 For a rebuild within this format, fence writes, reconcile pending notifications and stop maintenance for the affected history. Preserve the latest state and version of each document ID, including tombstones. Verify the rebuilt index before activating a fresh epoch. Reject stale writes and cursors. A rebuild of `articles` leaves the epoch, data and results of `reviews` unchanged.
 
-### SL-NS-06 · Verification plan
+### SL-NS-06 · Verification
 
-No implementation or proof of this target is claimed. Existing [evidence](verification.md) concerns the released contracts. Use the [Camp integration examples](https://github.com/anaregdesign/camp/blob/937d008a51b0f63c72fc5014b4fa1bbfb50dc9b0/docs/specification.md) for NS-01 through NS-04, NS-06 through NS-08, NS-10 and NS-12 through NS-14 with the two-component names above.
+See the [verification matrix](verification.md#namespace-evidence) for the exact Lean and Go boundaries. Use the [Camp integration examples](https://github.com/anaregdesign/camp/blob/937d008a51b0f63c72fc5014b4fa1bbfb50dc9b0/docs/specification.md) for NS-01 through NS-04, NS-06 through NS-08, NS-10 and NS-12 through NS-14 with the two-component names above.
 
 Assume the application protects its service credentials and Hitch enforces its grants, atomic Apply and assignment leases.
 
-Model naming, disjoint ranges, delivery completion and recovery in Lean. Compare the same traces with Go, including the rejection cases above. Exercise standalone and hosted paths on Hitch Direct and Gateway. Verify that compatibility-only code is absent. Test fresh initialization, a concurrent registration and reopening the same histories. Test a disconnected target, partial failure, restart and replacement with fixed worker and connection limits. Measure storage calls, allocations, throughput and p95 and p99 latency with cold and warm reads, skewed writes and concurrent maintenance. The wire format, prefix encoding and performance thresholds remain open. Agree on limits before measuring.
+Model naming, disjoint ranges, delivery completion and recovery in Lean. Compare the same traces with Go, including the rejection cases above. Exercise standalone and hosted paths on Hitch Direct and Gateway. Verify that compatibility-only code is absent. Test fresh initialization, a concurrent registration and reopening the same histories. Test a disconnected target, partial failure, restart and replacement with fixed worker and connection limits. Measure storage calls, allocations, throughput and p95 and p99 latency with cold and warm reads, skewed writes and concurrent maintenance. Measure storage calls against the single BatchGet warm read and single publication bounds. Report latency distributions separately. No hardware independent latency threshold is asserted.

@@ -15,7 +15,7 @@ The use column identifies the defining requirements. These terms apply across th
 | G05 | Hitch | Distributed ordered key-value service accessed via its public Go SDK. | SL-01 |
 | G06 | Tarp | Local key-value engine embedded in a Hitch Store. | SL-01 |
 | G07 | application | Owner of source selection, access decisions and synchronization with Searchlight. | SL-01 |
-| G08 | index | Named isolation, analysis and ranking scope. The released layout uses a dedicated Hitch Keyspace for each index. | SL-02 |
+| G08 | index | Named isolation, analysis and ranking scope. A Namespace may contain multiple indexes. | SL-02 |
 | G09 | epoch | Unique identity of one initialized index history. Changes at cutover or restore. | SL-02 |
 | G10 | document | Searchable copy addressed by a document ID within an index. | SL-03 |
 | G11 | document ID | Case-sensitive caller key, ordered by unsigned bytes. | SL-03 |
@@ -49,7 +49,7 @@ The use column identifies the defining requirements. These terms apply across th
 
 | ID | Term | Meaning | Use |
 | --- | --- | --- | --- |
-| G32 | Keyspace | An exact Hitch name selecting a separate set of records. Each released index owns one. See G143 for the proposed layout. | SL-11 |
+| G32 | Keyspace | An exact Hitch name selecting a separate set of records. Each Searchlight Namespace owns one. | SL-11 |
 | G33 | Store | Hitch process that persists replicated state using Tarp. | SL-11 |
 | G34 | shard | Hitch-owned ordered range under one replication group. Boundaries can move. | SL-11 |
 | G35 | partition | Fixed subset of document IDs assigned by Searchlight within an epoch. | SL-12 |
@@ -174,16 +174,16 @@ The use column identifies the defining requirements. These terms apply across th
 | G141 | Acknowledgment | Confirmation of a delivered range after a maintenance pass succeeds. | SL-17 |
 | G142 | Polling | Running a pass every second after completion without a subscription. | SL-17 |
 
-## Namespace target
+## Namespace
 
-These terms apply to the [target design](specification.md#namespace-target) only. The use column identifies the existing requirements affected by the change.
+See the [Namespace contract](specification.md#namespace). The use column identifies the existing requirements affected by the change.
 
 | ID | Term | Meaning | Use |
 | --- | --- | --- | --- |
 | G143 | Namespace | Explicit logical name grouping Searchlight indexes in one Keyspace. SL-NS-01. Lowercase `namespace` in Lean documentation refers to a Lean declaration. | SL-02, SL-11 |
 | G144 | Binding | Pair of the literal `searchlight` and a Namespace. SL-NS-01. Existing references to SDK bindings and open storage instances keep their original meanings. | SL-02, SL-19 |
 | G145 | index ID | Immutable identity of a registered index. Removing the index retires its ID even if the name returns. An epoch identifies one history of that index. SL-NS-02 and SL-NS-03. | SL-02, SL-12 |
-| G146 | index handle | Optional compact identifier for one index ID and epoch, never reused within its Keyspace. SL-NS-03. | SL-12, SL-18 |
+| G146 | index handle | Four-byte identifier for one index ID and epoch, never reused within its Keyspace. SL-NS-03. | SL-12, SL-18 |
 | G147 | SharedWorkerPool | One process-wide budget and scheduler for background work in Camp. Searchlight owns storage and delivery decisions. SL-NS-04. | SL-17, SL-19 |
 | G148 | Hitch Consumer | Identity used by a replica for a particular subscription across changes of the executing worker. SL-NS-04. | SL-17 |
 | G149 | assignment lease | Time during which Hitch allows the current owner of a Group partition to acknowledge its delivery. SL-NS-04. | SL-17 |

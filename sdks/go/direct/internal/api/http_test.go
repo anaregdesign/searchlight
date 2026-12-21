@@ -34,7 +34,7 @@ func (b *probeBackend) Stats() map[string]uint64 {
 }
 
 func newProbeHandler(b *probeBackend, limits Limits) *Handler {
-	return New(map[string]Binding{"articles": {Backend: b, Readers: []string{"spiffe://test/reader"}}}, [32]byte{}, []string{"spiffe://test/metrics"}, limits)
+	return New(map[string]Binding{"main.articles": {Backend: b, Readers: []string{"spiffe://test/reader"}}}, [32]byte{}, []string{"spiffe://test/metrics"}, limits)
 }
 
 func sendRequest(h http.Handler, ctx context.Context, path, role string, body []byte) *httptest.ResponseRecorder {
@@ -127,7 +127,7 @@ func TestProbeRetryAndDrain(t *testing.T) {
 
 func searchBody(t *testing.T) []byte {
 	t.Helper()
-	body, err := proto.Marshal(&pb.SearchRequest{Index: "articles", Epoch: make([]byte, 16), Text: "private"})
+	body, err := proto.Marshal(&pb.SearchRequest{Namespace: "main", Index: "articles", Epoch: make([]byte, 16), Text: "private"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestAdmissionMetricsAndCancellation(t *testing.T) {
 		`searchlight_rpc_in_flight{method="Search"} 0`,
 		`searchlight_http_admitted_requests_total{operation="search",outcome="error"} 1`,
 		`searchlight_reserved_bytes 0`,
-		`searchlight_runs{index="articles"} 3`,
+		`searchlight_runs{index="main.articles"} 3`,
 		`searchlight_rpc_admission_in_flight{pool="search"} 0`,
 		`searchlight_http_request_duration_seconds_count{operation="search",outcome="canceled"} 1`,
 	)

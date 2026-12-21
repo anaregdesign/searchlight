@@ -11,8 +11,11 @@ import (
 )
 
 func TestRegistration(t *testing.T) {
-	ok := `{"name":"articles","keyspace":"main","fields":["body","title"],"writers":["spiffe://fixture/app"]}`
-	for _, bad := range []string{ok + "," + ok, strings.Replace(ok, "body", "title", 1), strings.Replace(ok, "app", "*", 1), strings.Replace(ok, "fields", "field", 1), strings.Replace(ok, "main", "", 1), strings.Replace(ok, "writers", `partitions":3,"writers`, 1)} {
+	ok := `{"name":"articles","namespace":"main","fields":["body","title"],"writers":["spiffe://fixture/app"]}`
+	for _, bad := range []string{ok + "," + ok,
+		strings.Replace(ok, "namespace", "keyspace", 1),
+		strings.Replace(ok, "writers", `keyspace":"searchlight.main","writers`, 1),
+		strings.Replace(ok, "main", "searchlight.main", 1), strings.Replace(ok, "body", "title", 1), strings.Replace(ok, "app", "*", 1), strings.Replace(ok, "fields", "field", 1), strings.Replace(ok, "main", "", 1), strings.Replace(ok, "writers", `partitions":3,"writers`, 1)} {
 		if _, err := registrations("[" + bad + "]"); err == nil {
 			t.Fatal("accepted", bad)
 		}
@@ -27,8 +30,8 @@ func TestRegistration(t *testing.T) {
 }
 
 func TestRebuildRequiresDistinctExplicitHistories(t *testing.T) {
-	source := direct.Index{Name: "articles", Keyspace: "old", Epoch: strings.Repeat("a", 32), Fields: []string{"body"}}
-	target := direct.Index{Name: "articles", Keyspace: "new", Epoch: strings.Repeat("b", 32), Fields: []string{"body"}}
+	source := direct.Index{Name: "articles", Namespace: "main", Epoch: strings.Repeat("a", 32), Fields: []string{"body"}}
+	target := direct.Index{Name: "articles", Namespace: "main", Epoch: strings.Repeat("b", 32), Fields: []string{"body"}}
 	for _, test := range []struct {
 		name   string
 		change func(*direct.Index, *direct.Index)
@@ -39,7 +42,7 @@ func TestRebuildRequiresDistinctExplicitHistories(t *testing.T) {
 		{"same epoch", func(s, d *direct.Index) { d.Epoch = s.Epoch }},
 		{"invalid source", func(s, d *direct.Index) { s.Epoch = "abc" }},
 		{"invalid target", func(s, d *direct.Index) { d.Epoch = strings.Repeat("B", 32) }},
-		{"same Keyspace", func(s, d *direct.Index) { d.Keyspace = s.Keyspace }},
+		{"different Namespace", func(s, d *direct.Index) { d.Namespace = "different" }},
 		{"different index", func(s, d *direct.Index) { s.Name = "other" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -67,8 +70,8 @@ func TestRebuildRequiresDistinctExplicitHistories(t *testing.T) {
 
 func TestRebuildRequiresOneDestination(t *testing.T) {
 	values := settings()
-	values[indexes.name] = `[{"name":"articles","keyspace":"new","fields":["body"],"epoch":"0123456789abcdef0123456789abcdef"},{"name":"other","keyspace":"second","fields":["body"]}]`
-	values[rebuildSource.name] = `{"name":"articles","keyspace":"old","fields":["body"],"epoch":"123456789abcdef0123456789abcdef0"}`
+	values[indexes.name] = `[{"name":"articles","namespace":"main","fields":["body"],"epoch":"0123456789abcdef0123456789abcdef"},{"name":"other","namespace":"second","fields":["body"]}]`
+	values[rebuildSource.name] = `{"name":"articles","namespace":"main","fields":["body"],"epoch":"123456789abcdef0123456789abcdef0"}`
 	if _, err := Load(Rebuild, values.lookup); err == nil || !strings.Contains(err.Error(), "one rebuild destination") {
 		t.Fatalf("failed to reject multiple rebuild destinations: %v", err)
 	}
@@ -83,7 +86,7 @@ func (s snapshot) lookup(name string) (string, bool) {
 
 func settings() snapshot {
 	return snapshot{
-		"SEARCHLIGHT_INDEXES":         `[{"name":"articles","keyspace":"main","fields":["body"]}]`,
+		"SEARCHLIGHT_INDEXES":         `[{"name":"articles","namespace":"main","fields":["body"]}]`,
 		"SEARCHLIGHT_HITCH_MODE":      "direct",
 		"SEARCHLIGHT_HITCH_SEEDS":     "3=https://c:8443,1=https://a:8443,2=https://b:8443",
 		"SEARCHLIGHT_HITCH_CERT_FILE": "coordinator.pem",

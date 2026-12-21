@@ -19,6 +19,7 @@ export interface CallOptions {
 }
 
 export interface Index {
+  namespace: string;
   index: string;
   /** Opaque 16-byte identifier returned by describeIndex. */
   epoch: Uint8Array;
@@ -69,11 +70,11 @@ function pem(value: string | Uint8Array) {
   return typeof value === "string" ? value : Buffer.from(value);
 }
 
-function route({ index, epoch }: Index): Index {
+function route({ namespace, index, epoch }: Index): Index {
   if (!(epoch instanceof Uint8Array) || epoch.length !== 16) {
     throw new TypeError("a 16-byte index epoch is required");
   }
-  return { index: checkedText(index), epoch };
+  return { namespace: checkedText(namespace), index: checkedText(index), epoch };
 }
 
 // UTF-8 encoding would silently turn a lone surrogate into a replacement character.
@@ -104,7 +105,7 @@ function encodeChange(change: Change): MessageInitShape<typeof pb.ChangeSchema> 
   }
 }
 
-/** A reusable binary ConnectRPC client. Each request carries its own explicit index. */
+/** A reusable binary ConnectRPC client. Each request carries its own explicit Namespace and index. */
 export class Client {
   readonly #rpc: RpcClient<typeof pb.SearchlightService>;
 
@@ -129,8 +130,8 @@ export class Client {
     }));
   }
 
-  async describeIndex(index: string, options?: CallOptions): Promise<pb.DescribeIndexResponse> {
-    const info = await this.#rpc.describeIndex({ index: checkedText(index) }, options);
+  async describeIndex(namespace: string, index: string, options?: CallOptions): Promise<pb.DescribeIndexResponse> {
+    const info = await this.#rpc.describeIndex({ namespace: checkedText(namespace), index: checkedText(index) }, options);
     if (info.epoch.length !== 16) throw new Error("invalid index epoch from Server");
     return info;
   }

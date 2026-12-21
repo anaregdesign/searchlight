@@ -26,17 +26,17 @@ Use Remote to call a Searchlight Server over ConnectRPC. Use Direct to run the s
 
 | Client | Install |
 | --- | --- |
-| [Go Remote](sdks/go) | `go get github.com/anaregdesign/searchlight/sdks/go@v0.3.0` |
-| [Go Direct](sdks/go/direct) | `go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.7.0` |
-| [Node.js and Bun](sdks/node) | `npm install --save-exact searchlight-sdk@0.1.0` |
+| [Go Remote](sdks/go) | `go get github.com/anaregdesign/searchlight/sdks/go@v0.4.0` |
+| [Go Direct](sdks/go/direct) | `go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.8.0` |
+| [Node.js and Bun](sdks/node) | `npm install --save-exact searchlight-sdk@0.2.0` |
 
-The Remote Go and Node.js 22+ clients support all five methods on Server v0.7.0. The Node.js package includes TypeScript declarations. See [Subprojects](#subprojects) for the wire contract, command installation and independent release tags.
+The Remote Go and Node.js 22+ clients support all five methods on Server v0.8.0. The Node.js package includes TypeScript declarations. See [Subprojects](#subprojects) for the wire contract, command installation and independent release tags.
 
 To share an HTTPS listener with another product, mount the five RPCs through the [hosting package](docs/hosting.md). The host can check readiness and expose protected metrics without mounting the standalone probe routes.
 
 ## Configuration
 
-Choose `SEARCHLIGHT_HITCH_MODE`, register one dedicated Keyspace per index in `SEARCHLIGHT_INDEXES` and run `searchlight-init` before starting the Server. Keep the same cursor key on all replicas. Follow the [deployment runbook](docs/runbook.md#configure-a-deployment) for a complete registration.
+Choose `SEARCHLIGHT_HITCH_MODE`, set `namespace` and `name` on each entry of `SEARCHLIGHT_INDEXES` and run `searchlight-init` before starting the Server. Keep the same cursor key on all replicas. Follow the [deployment runbook](docs/runbook.md#configure-a-deployment) for a complete registration.
 
 See the [configuration reference](docs/configuration.md) for settings and examples. The [environment contract](docs/environment.md) defines how the Server handles missing, empty and conflicting values.
 
@@ -62,7 +62,7 @@ The [service specification](docs/specification.md) covers multilingual matching,
 
 **During v0, even patch releases can change the API or storage format.** Check the [release notes](CHANGELOG.md) and use fresh dedicated Keyspaces with Hitch v0.19.0 for a new deployment.
 
-For Server and Direct v0.5.0, remove wildcards, user information, queries and fragments from URI grants. Issue client certificates with a single URI SAN. This update preserves the wire schema and index format. For earlier releases, [update the Hitch settings](docs/configuration.md#upgrade-to-server-v040) and change Go imports from `/sdk` to `/sdks/go`. Run `go mod tidy`. The package name remains `sdk`.
+Start with one empty Keyspace per Namespace. The examples use `main`, which selects `searchlight.main`. Calls require an explicit Namespace and index. Use the versions listed below together.
 
 ## Product guide
 
@@ -86,13 +86,13 @@ Each service uses Hitch independently. **Only Searchlight and Hitch are needed f
 
 | Subproject | Tag or package | Contents |
 | --- | --- | --- |
-| [pb](pb) | `pb/v0.1.0` | Protobuf schema and generated Go bindings for ConnectRPC |
-| [sdks/go](sdks/go) | `sdks/go/v0.3.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
-| [sdks/go/direct](sdks/go/direct) | `sdks/go/direct/v0.7.0` | Run the search engine in a trusted Go application or mount its ConnectRPC handler |
-| [sdks/node](sdks/node) | `searchlight-sdk@0.1.0` | TypeScript client for Node.js and Bun, built from the same Protobuf schema |
-| [server](server) | `server/v0.7.0` | Public hosting package and four commands for serving, initialization, maintenance and rebuild |
+| [pb](pb) | `pb/v0.2.0` | Protobuf schema and generated Go bindings for ConnectRPC |
+| [sdks/go](sdks/go) | `sdks/go/v0.4.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
+| [sdks/go/direct](sdks/go/direct) | `sdks/go/direct/v0.8.0` | Run the search engine in a trusted Go application or mount its ConnectRPC handler |
+| [sdks/node](sdks/node) | `searchlight-sdk@0.2.0` | TypeScript client for Node.js and Bun, built from the same Protobuf schema |
+| [server](server) | `server/v0.8.0` | Public hosting package and four commands for serving, initialization, maintenance and rebuild |
 
-The [Go workspace](go.work) builds all four modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.7.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
+The [Go workspace](go.work) builds all four modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.8.0` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
 
 ### Try a query
 
@@ -129,17 +129,17 @@ func main() {
     ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
     defer cancel()
     const name = "articles"
-    info, err := client.DescribeIndex(ctx, name)
+    info, err := client.DescribeIndex(ctx, "main", name)
     if err != nil { log.Fatal(err) }
     _, err = client.Write(ctx, &sdk.WriteRequest{
-        Index: name, Epoch: info.Epoch,
+        Namespace: "main", Index: name, Epoch: info.Epoch,
         Changes: []*sdk.Change{
             sdk.Put("station", 1, &sdk.Field{Name: "body", Text: "東京駅, Go"}),
         },
     })
     if err != nil { log.Fatal(err) }
     results, err := client.Search(ctx, &sdk.SearchRequest{
-        Index: name, Epoch: info.Epoch, Text: "東京駅 GO", Mode: sdk.Phrase,
+        Namespace: "main", Index: name, Epoch: info.Epoch, Text: "東京駅 GO", Mode: sdk.Phrase,
         ReturnFields: []string{"body"},
     })
     if err != nil { log.Fatal(err) }
@@ -153,7 +153,7 @@ Replace the last two arguments with the HTTPS URL and writer directory printed b
 
 ```sh
 go mod init example.com/search
-go get github.com/anaregdesign/searchlight/sdks/go@v0.3.0
+go get github.com/anaregdesign/searchlight/sdks/go@v0.4.0
 go run . HTTPS_URL WRITER_DIRECTORY
 ```
 
@@ -170,7 +170,7 @@ A Write replaces all fields. Increment the version even when recreating a delete
 | Start here | What it defines |
 | --- | --- |
 | [Service contract](docs/specification.md) | Ownership, writes, multilingual matching, ranking and a worked example |
-| [Namespace target](docs/specification.md#namespace-target) | Planned breaking release grouping indexes in one Keyspace for a fresh deployment |
+| [Namespace](docs/specification.md#namespace) | Group related indexes in one Keyspace on a fresh deployment |
 | [Storage design](docs/storage.md) | Ordered keys, physical cost, packed postings, atomic visibility and recovery |
 | [Operations and delivery](docs/operations.md) | Service boundaries, deployment, CI and release policy |
 | [Verification record](docs/verification.md) | Acceptance cases, Lean obligations and evidence still needed |

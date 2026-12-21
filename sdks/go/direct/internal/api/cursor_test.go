@@ -15,7 +15,7 @@ import (
 
 func TestAuthenticatedContinuation(t *testing.T) {
 	key := cursorSigner{1}
-	scope := cursorScope{"writer", "articles", strings.Repeat(" ", 4094) + "go", make([]byte, 16), index.Any, 20, []string{"body", "title"}}
+	scope := cursorScope{"writer", "main.articles", 1, strings.Repeat(" ", 4094) + "go", make([]byte, 16), index.Any, 20, []string{"body", "title"}}
 	gens := make([]uint64, 16)
 	gens[15] = ^uint64(0)
 	last := index.Hit{ID: strings.Repeat("a", 128), Score: ^uint64(0)}
@@ -31,10 +31,14 @@ func TestAuthenticatedContinuation(t *testing.T) {
 			t.Fatal("accepted corrupted cursor", i)
 		}
 	}
-	for i := range 8 {
+	for i := range 10 {
 		s := scope
 		want := index.ErrInvalid
 		switch i {
+		case 8:
+			s.index = "preview.articles"
+		case 9:
+			s.indexID++
 		case 0:
 			s.principal = "reader"
 		case 1:

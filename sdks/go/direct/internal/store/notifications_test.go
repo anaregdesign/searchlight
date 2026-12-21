@@ -48,7 +48,7 @@ func TestTransactionalNotification(t *testing.T) {
 				t.Fatal(a.Publications)
 			}
 			marker := a.Publications[0]
-			if marker.TopicId != MaintenanceTopic || !bytes.Equal(marker.Key, a.Mutations[0].Key) || !bytes.Equal(marker.Payload, []byte{1}) {
+			if marker.TopicId != MaintenanceTopic || !bytes.Equal(marker.Key, a.Mutations[0].Key) || !bytes.Equal(marker.Payload, s.marker()) {
 				t.Fatal("wrong marker")
 			}
 			return hitch.ErrUnknownCommit

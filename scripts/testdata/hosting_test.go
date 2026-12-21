@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/anaregdesign/camp/workerpool"
 	hitch "github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go"
 	"github.com/anaregdesign/searchlight/server/hosting"
@@ -34,15 +35,15 @@ func TestServingModule(t *testing.T) {
 		"SEARCHLIGHT_TLS_CLIENT_CA_FILE":      "clients.pem",
 		"SEARCHLIGHT_TLS_METRICS_CLIENT_URIS": `["spiffe://test/metrics"]`,
 		"SEARCHLIGHT_CURSOR_KEY_FILE":         "cursor-key",
-		"SEARCHLIGHT_INDEXES":                 `[{"name":"test","keyspace":"main","fields":["body"]}]`,
+		"SEARCHLIGHT_INDEXES":                 `[{"name":"test","namespace":"main","fields":["body"]}]`,
 	}
 	lookup := func(name string) (string, bool) { v, ok := env[name]; return v, ok }
 	maintenance, err := hosting.LoadMaintenance(lookup)
-	if err != nil || !slices.Equal(maintenance.Keyspaces(), []string{"main"}) {
+	if err != nil || !slices.Equal(maintenance.Keyspaces(), []string{"searchlight.main"}) {
 		t.Fatal("worker settings", err)
 	}
 	cfg, err := hosting.Load(lookup)
-	if err != nil || cfg.ClientCAFile() != "clients.pem" || len(cfg.Keyspaces()) != 1 || cfg.Keyspaces()[0] != "main" || len(cfg.MetricsReaders) != 1 || cfg.MetricsReaders[0] != "spiffe://test/metrics" {
+	if err != nil || cfg.ClientCAFile() != "clients.pem" || len(cfg.Keyspaces()) != 1 || cfg.Keyspaces()[0] != "searchlight.main" || len(cfg.MetricsReaders) != 1 || cfg.MetricsReaders[0] != "spiffe://test/metrics" {
 		t.Fatalf("invalid settings: %v", err)
 	}
 }
@@ -86,14 +87,22 @@ func TestHostedServer(t *testing.T) {
 	}
 	workerConfig, err := hosting.LoadMaintenance(os.LookupEnv)
 	must(err)
-	if !slices.Equal(workerConfig.Keyspaces(), []string{"articles", "secondary"}) {
+	if !slices.Equal(workerConfig.Keyspaces(), []string{"searchlight.main", "searchlight.preview"}) {
 		t.Fatal("maintenance registration")
 	}
 	worker, err := hosting.OpenMaintenance(ctx, workerConfig)
 	must(err)
 	t.Cleanup(func() { must(worker.Close()) })
 	done := make(chan error, 1)
-	go func() { done <- worker.RunWorkers(ctx) }()
+	pool, err := workerpool.New(workerpool.DefaultLimits())
+	must(err)
+	t.Cleanup(func() { pool.Drain(); <-pool.Done() })
+	must(worker.RegisterWorkers(pool))
+	go func() { done <- pool.Run(ctx) }()
+	<-pool.Started()
+	if !pool.Ready() {
+		t.Fatal("shared pool did not start")
+	}
 	observer := observeMaintenance(t, must)
 	cfg, err := hosting.Load(os.LookupEnv)
 	must(err)
@@ -147,16 +156,16 @@ func TestHostedServer(t *testing.T) {
 	hosted := client(endpoint, "writer")
 	standalone := client(server, "writer")
 	reader := client(endpoint, "reader")
-	meta, err := standalone.DescribeIndex(ctx, name)
+	meta, err := standalone.DescribeIndex(ctx, "main", name)
 	must(err)
-	hmeta, err := hosted.DescribeIndex(ctx, name)
+	hmeta, err := hosted.DescribeIndex(ctx, "main", name)
 	must(err)
 	if !proto.Equal(meta, hmeta) {
 		t.Fatal("metadata mismatch")
 	}
 	epoch := meta.Epoch
 	write := func(c *sdk.Client, id string) error {
-		_, err := c.Write(ctx, &sdk.WriteRequest{Index: name, Epoch: epoch, Changes: []*sdk.Change{
+		_, err := c.Write(ctx, &sdk.WriteRequest{Namespace: "main", Index: name, Epoch: epoch, Changes: []*sdk.Change{
 			sdk.Put(id, 1, &sdk.Field{Name: "body", Text: "hostingexample"}),
 		}})
 		return err
@@ -165,15 +174,15 @@ func TestHostedServer(t *testing.T) {
 	for _, addr := range []string{endpoint, server} {
 		code(write(client(addr, "reader"), "host-denied"), connect.CodePermissionDenied)
 	}
-	_, err = standalone.Get(ctx, &sdk.GetRequest{Index: name, Epoch: epoch, Id: "host-denied"})
+	_, err = standalone.Get(ctx, &sdk.GetRequest{Namespace: "main", Index: name, Epoch: epoch, Id: "host-denied"})
 	code(err, connect.CodeNotFound)
 	must(write(hosted, "host-a"))
 	must(write(standalone, "host-b"))
 	// A hosted writer and an independently connected worker share only
 	// Hitch. Denied calls and the unmodified standalone writer emit nothing.
-	observer("secondary", 1)
-	observer("articles", 0)
-	req := &sdk.GetRequest{Index: name, Epoch: epoch, Id: "host-a"}
+	observer("searchlight.main", 1)
+	observer("searchlight.preview", 0)
+	req := &sdk.GetRequest{Namespace: "main", Index: name, Epoch: epoch, Id: "host-a"}
 	a, err := hosted.Get(ctx, req)
 	must(err)
 	b, err := standalone.Get(ctx, req)
@@ -181,7 +190,7 @@ func TestHostedServer(t *testing.T) {
 	if !proto.Equal(a, b) {
 		t.Fatal("Get mismatch")
 	}
-	analyze := &sdk.AnalyzeRequest{Index: name, Epoch: epoch, Text: "hostingexample"}
+	analyze := &sdk.AnalyzeRequest{Namespace: "main", Index: name, Epoch: epoch, Text: "hostingexample"}
 	ha, err := hosted.Analyze(ctx, analyze)
 	must(err)
 	sa, err := standalone.Analyze(ctx, analyze)
@@ -190,7 +199,7 @@ func TestHostedServer(t *testing.T) {
 		t.Fatal("Analyze mismatch")
 	}
 	size := uint32(1)
-	q := &sdk.SearchRequest{Index: name, Epoch: epoch, Text: analyze.Text, PageSize: &size}
+	q := &sdk.SearchRequest{Namespace: "main", Index: name, Epoch: epoch, Text: analyze.Text, PageSize: &size}
 	_, err = reader.Search(ctx, q)
 	must(err)
 	_, err = client(endpoint, "metrics").Search(ctx, q)
@@ -238,9 +247,11 @@ func TestHostedServer(t *testing.T) {
 	if len(page.Hits) != 1 || !proto.Equal(page, next) {
 		t.Fatal("cursor failed across hosts or reopen")
 	}
+	pool.Drain()
+	<-pool.Done()
 	must(worker.Close())
 	must(worker.Close())
-	if err := <-done; err != context.Canceled {
+	if err := <-done; err != nil {
 		t.Fatal("shutdown", err)
 	}
 	// Commit while no subscriber is running. A new worker must take the
@@ -251,7 +262,7 @@ func TestHostedServer(t *testing.T) {
 	defer replacement.Close()
 	must(replacement.Once(ctx))
 	go func() { done <- replacement.RunWorkers(ctx) }()
-	observer("secondary", 2)
+	observer("searchlight.main", 2)
 	must(replacement.Close())
 	if err := <-done; err != context.Canceled {
 		t.Fatal("replacement", err)

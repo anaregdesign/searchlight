@@ -123,11 +123,5 @@ func ForMaintenance(c Config) MaintenanceConfig {
 
 func Storage(c MaintenanceConfig) Config { return c.storage }
 
-// Keyspaces returns the dedicated storage names in registration order.
-func (c MaintenanceConfig) Keyspaces() []string {
-	out := make([]string, len(c.storage.Indexes))
-	for i, reg := range c.storage.Indexes {
-		out[i] = reg.Keyspace
-	}
-	return out
-}
+// Keyspaces returns the sorted, unique reservations of this worker.
+func (c MaintenanceConfig) Keyspaces() []string { return direct.Keyspaces(c.storage.Indexes) }

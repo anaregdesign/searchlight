@@ -76,6 +76,7 @@ func (Mode) EnumDescriptor() ([]byte, []int) {
 type DescribeIndexRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Index         string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
+	Namespace     string                 `protobuf:"bytes,10,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -113,6 +114,13 @@ func (*DescribeIndexRequest) Descriptor() ([]byte, []int) {
 func (x *DescribeIndexRequest) GetIndex() string {
 	if x != nil {
 		return x.Index
+	}
+	return ""
+}
+
+func (x *DescribeIndexRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
 	}
 	return ""
 }
@@ -552,6 +560,7 @@ func (*Change_Delete) isChange_Operation() {}
 type WriteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Index         string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
+	Namespace     string                 `protobuf:"bytes,10,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Epoch         []byte                 `protobuf:"bytes,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	Changes       []*Change              `protobuf:"bytes,3,rep,name=changes,proto3" json:"changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -591,6 +600,13 @@ func (*WriteRequest) Descriptor() ([]byte, []int) {
 func (x *WriteRequest) GetIndex() string {
 	if x != nil {
 		return x.Index
+	}
+	return ""
+}
+
+func (x *WriteRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
 	}
 	return ""
 }
@@ -685,6 +701,7 @@ func (*CommitOutcomeUnknown) Descriptor() ([]byte, []int) {
 type GetRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Index         string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
+	Namespace     string                 `protobuf:"bytes,10,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Epoch         []byte                 `protobuf:"bytes,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	Id            string                 `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -724,6 +741,13 @@ func (*GetRequest) Descriptor() ([]byte, []int) {
 func (x *GetRequest) GetIndex() string {
 	if x != nil {
 		return x.Index
+	}
+	return ""
+}
+
+func (x *GetRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
 	}
 	return ""
 }
@@ -789,6 +813,7 @@ func (x *GetResponse) GetDocument() *Change {
 type AnalyzeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Index         string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
+	Namespace     string                 `protobuf:"bytes,10,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Epoch         []byte                 `protobuf:"bytes,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	Text          string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -828,6 +853,13 @@ func (*AnalyzeRequest) Descriptor() ([]byte, []int) {
 func (x *AnalyzeRequest) GetIndex() string {
 	if x != nil {
 		return x.Index
+	}
+	return ""
+}
+
+func (x *AnalyzeRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
 	}
 	return ""
 }
@@ -944,13 +976,14 @@ func (x *AnalyzeResponse) GetAtoms() []*Atom {
 }
 
 type SearchRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Index    string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
-	Epoch    []byte                 `protobuf:"bytes,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Text     string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
-	Mode     Mode                   `protobuf:"varint,4,opt,name=mode,proto3,enum=searchlight.v1.Mode" json:"mode,omitempty"`
-	PageSize *uint32                `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3,oneof" json:"page_size,omitempty"`
-	Cursor   []byte                 `protobuf:"bytes,6,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Index     string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
+	Namespace string                 `protobuf:"bytes,10,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Epoch     []byte                 `protobuf:"bytes,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	Text      string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	Mode      Mode                   `protobuf:"varint,4,opt,name=mode,proto3,enum=searchlight.v1.Mode" json:"mode,omitempty"`
+	PageSize  *uint32                `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3,oneof" json:"page_size,omitempty"`
+	Cursor    []byte                 `protobuf:"bytes,6,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	// Distinct registered names in response order. Omit for metadata only.
 	ReturnFields  []string `protobuf:"bytes,7,rep,name=return_fields,json=returnFields,proto3" json:"return_fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -990,6 +1023,13 @@ func (*SearchRequest) Descriptor() ([]byte, []int) {
 func (x *SearchRequest) GetIndex() string {
 	if x != nil {
 		return x.Index
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
 	}
 	return ""
 }
@@ -1161,9 +1201,11 @@ var File_searchlight_v1_searchlight_proto protoreflect.FileDescriptor
 
 const file_searchlight_v1_searchlight_proto_rawDesc = "" +
 	"\n" +
-	" searchlight/v1/searchlight.proto\x12\x0esearchlight.v1\",\n" +
+	" searchlight/v1/searchlight.proto\x12\x0esearchlight.v1\"J\n" +
 	"\x14DescribeIndexRequest\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\tR\x05index\"\x91\x01\n" +
+	"\x05index\x18\x01 \x01(\tR\x05index\x12\x1c\n" +
+	"\tnamespace\x18\n" +
+	" \x01(\tR\tnamespace\"\x91\x01\n" +
 	"\x15DescribeIndexResponse\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\fR\x05epoch\x12\x16\n" +
 	"\x06fields\x18\x02 \x03(\tR\x06fields\x12\x1a\n" +
@@ -1197,31 +1239,39 @@ const file_searchlight_v1_searchlight_proto_rawDesc = "" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12'\n" +
 	"\x03put\x18\x03 \x01(\v2\x13.searchlight.v1.PutH\x00R\x03put\x120\n" +
 	"\x06delete\x18\x04 \x01(\v2\x16.searchlight.v1.DeleteH\x00R\x06deleteB\v\n" +
-	"\toperation\"l\n" +
+	"\toperation\"\x8a\x01\n" +
 	"\fWriteRequest\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\tR\x05index\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\tR\x05index\x12\x1c\n" +
+	"\tnamespace\x18\n" +
+	" \x01(\tR\tnamespace\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\fR\x05epoch\x120\n" +
 	"\achanges\x18\x03 \x03(\v2\x16.searchlight.v1.ChangeR\achanges\"\x0f\n" +
 	"\rWriteResponse\"\x16\n" +
-	"\x14CommitOutcomeUnknown\"H\n" +
+	"\x14CommitOutcomeUnknown\"f\n" +
 	"\n" +
 	"GetRequest\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\tR\x05index\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\tR\x05index\x12\x1c\n" +
+	"\tnamespace\x18\n" +
+	" \x01(\tR\tnamespace\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\fR\x05epoch\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\"A\n" +
 	"\vGetResponse\x122\n" +
-	"\bdocument\x18\x01 \x01(\v2\x16.searchlight.v1.ChangeR\bdocument\"P\n" +
+	"\bdocument\x18\x01 \x01(\v2\x16.searchlight.v1.ChangeR\bdocument\"n\n" +
 	"\x0eAnalyzeRequest\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\tR\x05index\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\tR\x05index\x12\x1c\n" +
+	"\tnamespace\x18\n" +
+	" \x01(\tR\tnamespace\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\fR\x05epoch\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\"2\n" +
 	"\x04Atom\x12\x14\n" +
 	"\x05width\x18\x01 \x01(\rR\x05width\x12\x14\n" +
 	"\x05terms\x18\x02 \x03(\tR\x05terms\"=\n" +
 	"\x0fAnalyzeResponse\x12*\n" +
-	"\x05atoms\x18\x01 \x03(\v2\x14.searchlight.v1.AtomR\x05atoms\"\xe6\x01\n" +
+	"\x05atoms\x18\x01 \x03(\v2\x14.searchlight.v1.AtomR\x05atoms\"\x84\x02\n" +
 	"\rSearchRequest\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\tR\x05index\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\tR\x05index\x12\x1c\n" +
+	"\tnamespace\x18\n" +
+	" \x01(\tR\tnamespace\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\fR\x05epoch\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12(\n" +
 	"\x04mode\x18\x04 \x01(\x0e2\x14.searchlight.v1.ModeR\x04mode\x12 \n" +

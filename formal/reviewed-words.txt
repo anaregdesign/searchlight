@@ -306,3 +306,10 @@ ns-10 ns-12 ns-14 opportunities opt-in option pfx preview process-wide protects 
 reach rebuilt refers resolver retain_until_ack retires reviews rotate scheduler selecting
 sharedworkerpool skewed sl-ns-01 sl-ns-02 sl-ns-03 sl-ns-04 sl-ns-05 sl-ns-06 takeover
 thresholds timer treats trim two-component validateindexes
+activate activates activation asserted baseline_image charges check-namespaces codec
+configurations copying derives directions distributions done faults hardware inactive inspects
+installing inventories markers pointer premature processing refinement registerworkers
+reproducible scans separated some successor task tasks testconcurrentnamespaceinitialization
+testhostownspoolshutdown testleannamespaces testnamespaceisolation
+testnamespacerejectssiblingscan testnamespaceunknowncommitandforeignrecords
+testsharedcachekeepsheadsauthoritative universal

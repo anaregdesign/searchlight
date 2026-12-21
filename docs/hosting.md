@@ -19,7 +19,7 @@ See the [verification record](verification.md) for the assumptions and limits of
 
 ## Example
 
-Install `github.com/anaregdesign/searchlight/server/hosting@v0.7.0` with `go get`. Supply a fresh multiplexer. Configure the HTTPS listener with `tls.RequireAndVerifyClientCert`, TLS 1.3 or later and the client CA certificates from `cfg.ClientCAFile()` alongside other products' roots. Keep the listener's timeouts bounded.
+Install `github.com/anaregdesign/searchlight/server/hosting@v0.8.0` with `go get`. Supply a fresh multiplexer. Configure the HTTPS listener with `tls.RequireAndVerifyClientCert`, TLS 1.3 or later and the client CA certificates from `cfg.ClientCAFile()` alongside other products' roots. Keep the listener's timeouts bounded.
 
 ```go
 package example
@@ -49,4 +49,6 @@ func mount(ctx context.Context, mux *http.ServeMux) (*hosting.Runtime, error) {
 
 Before opening several products, compare `cfg.Keyspaces()` with other reservations. Combine `rt.Ready(ctx)` with the host's other readiness checks. During shutdown call `rt.Drain()`, stop the HTTP server, finish or cancel active requests and call `rt.Close()`. The hosting package owns the Hitch client borrowed by the Direct SDK. A host opening the Direct SDK itself must close its own Hitch client after all calls return.
 
-To roll back to the standalone Server, restore the original listener settings and use the same cursor key, grants and index registrations. This change requires no index rebuild.
+## Shared maintenance
+
+Use `hosting.LoadMaintenance` with the same registrations. Both configurations report sorted, unique reservations through `Keyspaces()`. Open with `hosting.OpenMaintenance` and call `worker.RegisterWorkers(pool)` before running the host’s Camp pool. Each process uses one pool. A failed registration may leave some tasks registered. On any startup failure or shutdown, call `pool.Drain()`, wait for `pool.Done()` to close, then call `worker.Close()`. A premature close returns an error and leaves the pool and its clients intact. See [maintenance](maintenance.md).
