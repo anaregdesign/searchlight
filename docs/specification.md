@@ -25,6 +25,8 @@ defines handler and admission measurements. The [index and query glossary](gloss
 | OPS-01 to OPS-02 | [Health probes](prometheus.md#health-probes) | Check liveness and readiness independently after access checks. |
 | DOC-01 to DOC-03 | [Verification](verification.md) | Keep the contract, checks and README navigable in the same order across products. |
 
+[SL-HOST-01 through SL-HOST-06](hosting.md) extend SL-19 for trusted hosts sharing one listener. Both hosting paths keep the same index operations and grants.
+
 ## Accepted and rejected examples
 
 - **Accepted** — A writer updates an index covered by its grant. A reader queries that index.

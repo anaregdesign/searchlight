@@ -28,6 +28,8 @@ Shared by [Flashlight #133](https://github.com/anaregdesign/flashlight/issues/13
 | GT20 | reconciliation | Resolving a possible unknown outcome with the checks defined by the product. | GO-02 |
 | GT21 | ConnectRPC | The protocol used by Remote for product calls. | GO-03 |
 | GT22 | Protobuf | The message and service definitions shared by callers and the Server. | GO-03, GO-06 |
+| GT23 | hosting package | The public Server API shared by a trusted host and the Server. | GO-03, GO-04 |
+| GT24 | product trust roots | The certificate authorities used to verify Searchlight callers on a shared listener. | GO-03 |
 
 ## GO-01 Select the route once
 
@@ -43,9 +45,13 @@ For the same state, grant and inputs, retain product validation, limits, results
 
 `Runtime.Handler` returns a service path and an `http.Handler`. The Handler serves the existing Protobuf methods over ConnectRPC and delegates to the same implementation used by Direct. The Server manages the listener, transport identity, admission, metrics, health checks and shutdown. Mounting the Handler alone exposes no metrics or health checks. Existing Remote and Node callers retain their service paths.
 
+The Server and a trusted host use the [hosting package](../../docs/hosting.md) to mount the same Handler. Use `Runtime.Ready` for health checks and mount `Runtime.Metrics` separately. Verify the caller with the product trust roots before using its grant.
+
 ## GO-04 Own the lifecycle
 
 Opening a Runtime and creating a Client start no listener or product worker. The host starts each required worker explicitly, cancels its context on shutdown and waits for it to stop. Stop admitting calls and drain work before releasing resources. Call `Runtime.Close` and close any borrowed Hitch connection at its owner. Follow the product instructions for initialization and recovery.
+
+For a shared listener call `Runtime.Drain` on the hosting package before shutdown. Its `Runtime.Close` waits for active calls and releases the Hitch connection it owns. The Direct Runtime only borrows that connection.
 
 ## GO-05 Check behavior
 

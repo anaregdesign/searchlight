@@ -30,6 +30,7 @@ scripts/check-client-parity.sh sdks/go/direct
 scripts/check-environment.sh
 scripts/check-operations.sh
 scripts/check-authentication.sh
+scripts/check-hosting.sh
 scripts/check-modules.sh
 scripts/check-hitch.sh
 ```
@@ -40,6 +41,23 @@ scripts/check-hitch.sh
 - **Tested** — Go evaluates 21 identity vectors from Lean and additional malformed URI cases. Live calls exercise the TLS listener, grants and metrics.
 - **Assumed** — The TLS stack verifies the chain, Go parses certificate fields, the operator provisions the intended trust roots and the Direct host authenticates the caller.
 - **Unverified** — The Lean model does not prove TLS, URI parsing, the complete Go implementation, application policy or deployment correctness.
+
+### Hosting evidence
+
+[Issue #16](https://github.com/anaregdesign/searchlight/issues/16) covers the [hosting package](hosting.md) from [the previous Server](https://github.com/anaregdesign/searchlight/commit/53dcd421938e7a02235ec7bfd29b6a72bfae6b4f). Use the commit checked out for each CI run and the commands above. The [model](../formal/Hosting.lean), [audit](../scripts/verify-hosting.lean) and [Go comparison](../scripts/check-hosting.sh) share one revision.
+
+| ID | Proven in Hosting | Tested by Go | Assumed | Unverified by the model |
+| --- | --- | --- | --- | --- |
+| SL-HOST-01 | `scope` and the existing Configuration route rules | `TestSharedListener` rejects mixed routes and a short cursor key | Mounted files represent the deployment | File contents |
+| SL-HOST-02 | `scope` preserves grant handling without listener settings | `TestLeanHostingSettings` compares 24 settings cases | Other product settings are valid | The entire environment |
+| SL-HOST-03 | `all_indexes` characterizes readiness at the final observation | `TestLeanHostingRuntime` compares 24 probes. `TestProbeRetryAndDrain` checks retry and late drain | Backend health results and cancellation are observed | Real time and progress |
+| SL-HOST-04 | `product_only` requires valid transport, product trust and one identity | `TestLeanHostingSettings` compares eight trust cases. `TestProductTrust` uses TLS with two issuers | The TLS stack and parser classify the leaf correctly | Certificate verification |
+| SL-HOST-05 | `admitted`, `preserves`, `bounded` and `release` bound slots and bytes for every finite trace | `TestLeanHostingRuntime` compares 162 traces. `TestDirectAndRPCShareAdmission` checks shared access | One pool with constant cost and other usage fixed | Concurrent scheduling and total memory |
+| SL-HOST-06 | `stopped` preserves drain and rejects new admissions | `TestProbeRetryAndDrain` checks rejection. `TestHostedServer` covers reopening in the live fixture | The host stops traffic and finishes active calls | Storage recovery and shutdown latency |
+
+The admission comparison enumerates all four step histories of request, finish and drain under two budgets. Each Write reserves 384 MiB. One case has one slot and 768 MiB. The other has nine slots and 384 MiB. Compare occupied slots and reserved bytes at every step. A finish with no active request leaves the state unchanged.
+
+The [external consumer](../scripts/testdata/hosting_test.go) exercises all five RPCs and checks identity, cursor continuity, protected metrics and drain in both Hitch modes. Require the live jobs to pass before treating that evidence as complete. The [module checks](../scripts/check-modules.sh) stage unpublished dependencies locally. The [release workflow](../.github/workflows/release.yml) verifies the Server tag separately in a clean consumer with `GOWORK=off` and no local replacement.
 
 ## Product evidence
 

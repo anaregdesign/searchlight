@@ -15,7 +15,7 @@ GLOSSARY = "docs/glossary.md"
 SCOPE = {"README.md", GLOSSARY, "docs/specification.md", "docs/operations.md",
          "docs/storage.md", "docs/verification.md", "docs/runbook.md",
          "docs/benchmarks.md", "docs/metrics.md", "CHANGELOG.md", "deploy/README.md",
-         "docs/authentication.md", "docs/prometheus.md", "docs/environment.md", "docs/configuration.md"}
+         "docs/hosting.md", "docs/authentication.md", "docs/prometheus.md", "docs/environment.md", "docs/configuration.md"}
 EXPECTED = [f"SL-{n:02}" for n in range(1, 23)]
 WORD = re.compile(r"[^\W\d_]+(?:[-_][\w]+)*", re.UNICODE)
 
@@ -45,6 +45,10 @@ def scan(files, inventory=False):
     rows = re.findall(r"^\| (SL-\d+) ", files["docs/verification.md"].split("## Acceptance matrix")[-1], re.M)
     if sorted(headings) != EXPECTED or rows != EXPECTED:
         raise ValueError("Incomplete or duplicate requirements or acceptance matrix")
+    hosting = [f"SL-HOST-{n:02}" for n in range(1, 7)]
+    for path in ("docs/hosting.md", "docs/verification.md"):
+        if re.findall(r"^\| (SL-HOST-\d+) ", files[path], re.M) != hosting:
+            raise ValueError(f"Missing, duplicated or reordered hosting claims in {path}")
     words = set((ROOT / "formal/reviewed-words.txt").read_text().split())
     forms = {}
     for name, key in names.items():
@@ -91,6 +95,8 @@ def main():
     if "--test" in sys.argv:
         bad = [
             {"docs/future.md": "New scope"},
+            {"docs/hosting.md": files["docs/hosting.md"].replace("| SL-HOST-01 ", "| SL-HOST-02 ")},
+            {"docs/verification.md": files["docs/verification.md"].replace("| SL-HOST-05 ", "| unknown ")},
             {"README.md": files["README.md"] + "\nnewUnreviewedTerm"},
             {"README.md": files["README.md"] + "\nKey space"},
             {"README.md": files["README.md"] + "\nDocument-ID"},

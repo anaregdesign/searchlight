@@ -131,6 +131,10 @@ func TestDirectAndRPCShareAdmission(t *testing.T) {
 	if e := <-done; connect.CodeOf(e) != connect.CodeCanceled || h.reserved.Load() != 0 {
 		t.Fatalf("cancellation: %v", e)
 	}
+	b.search = func(context.Context) error { return nil }
+	if w := sendRequest(handler, t.Context(), rpc.SearchlightServiceSearchProcedure, "reader", searchBody(t)); w.Code != 200 || h.reserved.Load() != 0 {
+		t.Fatalf("RPC failed to reuse the released Direct slot: %d", w.Code)
+	}
 }
 
 // A typed nil oneof wrapper is representable in Go but absent on the wire.

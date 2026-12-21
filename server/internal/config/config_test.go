@@ -146,9 +146,18 @@ func TestCommandScopes(t *testing.T) {
 	}
 }
 
+func loadStandalone(lookup Lookup) (Config, error) {
+	cfg, err := Load(Server, lookup)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Address, _, err = LoadListener(lookup)
+	return cfg, err
+}
+
 func TestServerConfig(t *testing.T) {
 	values := serverSettings()
-	cfg, err := Load(Server, values.lookup)
+	cfg, err := loadStandalone(values.lookup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,14 +166,14 @@ func TestServerConfig(t *testing.T) {
 	}
 	values["WHISTLE_HITCH_MODE"] = ""
 	values["FLASHLIGHT_HITCH_ENDPOINT"] = "https://other:443"
-	again, err := Load(Server, values.lookup)
+	again, err := loadStandalone(values.lookup)
 	if err != nil || !reflect.DeepEqual(again, cfg) {
 		t.Fatal("another product changed the Server configuration")
 	}
 	for key := range serverSettings() {
 		s := serverSettings()
 		delete(s, key)
-		if _, err := Load(Server, s.lookup); err == nil || !strings.Contains(err.Error(), key) {
+		if _, err := loadStandalone(s.lookup); err == nil || !strings.Contains(err.Error(), key) {
 			t.Fatalf("missing %s: %v", key, err)
 		}
 	}
@@ -174,7 +183,7 @@ func TestServerConfig(t *testing.T) {
 	values[listenAddr.name] = "127.0.0.1:8443"
 	values[maxWrite.name], values[maxOther.name], values[maxSearch.name] = "1024", "3", "1"
 	values[workingBytes.name], values[rpcTimeout.name] = "402653184", "1ms"
-	cfg, err = Load(Server, values.lookup)
+	cfg, err = loadStandalone(values.lookup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +209,7 @@ func TestServerRejectsInvalidValues(t *testing.T) {
 		for _, raw := range invalid {
 			values := serverSettings()
 			values[name] = raw
-			if _, err := Load(Server, values.lookup); err == nil || !strings.Contains(err.Error(), name) {
+			if _, err := loadStandalone(values.lookup); err == nil || !strings.Contains(err.Error(), name) {
 				t.Errorf("missing diagnostic for %s (%q): %v", name, raw, err)
 			}
 		}

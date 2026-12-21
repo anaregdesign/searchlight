@@ -118,6 +118,15 @@ func (r *Runtime) Handler() (string, http.Handler) { return r.handler.RPC() }
 // Operations serves only the health probes and protected metrics.
 func (r *Runtime) Operations() http.Handler { return http.HandlerFunc(r.handler.Operations) }
 
+// Ready checks all indexes using the same bounded probe as GET /readyz.
+func (r *Runtime) Ready(ctx context.Context) bool { return r.handler.Ready(ctx) }
+
+// Metrics only serves GET /metrics with a separate client certificate grant.
+func (r *Runtime) Metrics() http.Handler { return r.handler.Metrics() }
+
+// Probes serves the health checks without granting access to metrics.
+func (r *Runtime) Probes() http.Handler { return http.HandlerFunc(r.handler.Probes) }
+
 // Close stops admission and fails readiness. Already admitted calls finish
 // under their deadlines. Drain callers before closing the borrowed Hitch client.
 func (r *Runtime) Close() error { r.handler.Drain(); return nil }

@@ -15,7 +15,9 @@ import (
 
 	"github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go/direct"
+	"github.com/anaregdesign/searchlight/server/hosting"
 	"github.com/anaregdesign/searchlight/server/internal/config"
+	"github.com/anaregdesign/searchlight/server/internal/transport"
 )
 
 // Main owns signals and process exits. Operational roles use separate entry points.
@@ -23,12 +25,16 @@ func Main(role string) {
 	if len(os.Args) != 1 {
 		log.Fatalf("%s accepts no command-line arguments", role)
 	}
-	cfg, err := config.Load(role, os.LookupEnv)
-	if err != nil {
-		log.Fatal(err)
-	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err = commandResult(ctx, cfg, run(ctx, cfg))
+	var err error
+	if role == config.Server {
+		err = serve(ctx, os.LookupEnv)
+	} else {
+		var cfg config.Config
+		if cfg, err = config.Load(role, os.LookupEnv); err == nil {
+			err = commandResult(ctx, cfg, run(ctx, cfg))
+		}
+	}
 	cancel()
 	if err != nil {
 		log.Fatal(err)
@@ -48,7 +54,7 @@ func commandResult(ctx context.Context, cfg config.Config, err error) error {
 }
 
 func run(ctx context.Context, cfg config.Config) error {
-	client, err := connectHitch(cfg.Hitch)
+	client, err := transport.ConnectHitch(cfg.Hitch)
 	if err != nil {
 		return err
 	}
@@ -60,8 +66,6 @@ func run(ctx context.Context, cfg config.Config) error {
 		return direct.Initialize(ctx, client, cfg.Indexes)
 	case config.Maintain:
 		return maintain(ctx, client, cfg)
-	case config.Server:
-		return serve(ctx, client, cfg)
 	default:
 		return errors.New("invalid command")
 	}
@@ -74,7 +78,7 @@ func maintain(ctx context.Context, client *sdk.Client, cfg config.Config) error 
 	var tlsConfig *tls.Config
 	var err error
 	if cfg.Address != "" {
-		tlsConfig, err = listenerTLS(cfg.TLS, tls.RequireAndVerifyClientCert)
+		tlsConfig, err = transport.ListenerTLS(cfg.TLS, tls.RequireAndVerifyClientCert)
 		if err != nil {
 			return err
 		}
@@ -113,26 +117,32 @@ func maintain(ctx context.Context, client *sdk.Client, cfg config.Config) error 
 	return err
 }
 
-func serve(ctx context.Context, client *sdk.Client, cfg config.Config) error {
-	content, err := os.ReadFile(cfg.CursorKeyFile)
-	if err != nil || len(content) != 32 {
-		return errors.New("cursor key file must contain 32 bytes")
-	}
-
-	tlsConfig, err := listenerTLS(cfg.TLS, tls.VerifyClientCertIfGiven)
+func serve(ctx context.Context, lookup config.Lookup) error {
+	cfg, err := hosting.Load(lookup)
 	if err != nil {
 		return err
 	}
-	rt, err := direct.Open(ctx, direct.Config{Hitch: client, Indexes: cfg.Indexes, CursorKey: content, MetricsReaders: cfg.MetricsReaders, Limits: cfg.Limits})
+	address, files, err := config.LoadListener(lookup)
+	if err != nil {
+		return err
+	}
+	files.CA = cfg.ClientCAFile()
+	tlsConfig, err := transport.ListenerTLS(files, tls.VerifyClientCertIfGiven)
+	if err != nil {
+		return err
+	}
+	rt, err := hosting.Open(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer rt.Close()
 	handler := http.NewServeMux()
 	handler.Handle(rt.Handler())
-	handler.Handle("/", rt.Operations())
+	handler.Handle("/metrics", rt.Metrics())
+	handler.Handle("/livez", rt.Probes())
+	handler.Handle("/readyz", rt.Probes())
 	// Anonymous TLS is permitted only for network-restricted health probes.
-	server := &http.Server{Addr: cfg.Address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: cfg.Limits.Timeout, WriteTimeout: cfg.Limits.Timeout + 5*time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
+	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: cfg.Limits.Timeout, WriteTimeout: cfg.Limits.Timeout + 5*time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
 		TLSConfig: tlsConfig,
 	}
 	done := make(chan error, 1)
@@ -141,7 +151,7 @@ func serve(ctx context.Context, client *sdk.Client, cfg config.Config) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		_ = rt.Close()
+		rt.Drain()
 		shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		if e := server.Shutdown(shutdown); e != nil {

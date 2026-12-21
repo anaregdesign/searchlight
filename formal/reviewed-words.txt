@@ -279,3 +279,10 @@ workspace worst-case would wrap wrapped write write_analysis write_build write_c
 writer writer_directory writerequest writers writes written wrong x y yes yields your z zero
 zero-based zero-unit zeros zigzag ³² ³⁶ ı пʼять привет العربية त नमस ทย ไท ไทย ⁶⁴ コー コーヒー ヒー ーヒ
 中文 京 京駅 快速 東京 東京駅 犬 猫 赤 서울 서울역 울역 ｇｏ東京駅
+all_indexes cfg characterizes check-hosting clientcafile combine completion constant continuity
+correctly decode distinguishes extend finishes held hosting insufficient issuer issuers locally
+lookupenv manifests multiplexer mux prepares product_only protected represent
+requireandverifyclientcert roll rt servemux shares signals sl-host-01 sl-host-02 sl-host-03
+sl-host-04 sl-host-05 sl-host-06 stopped stripprefix testhostedserver testleanhostingruntime
+testleanhostingsettings testproberetryanddrain testproducttrust testsharedlistener third
+treating

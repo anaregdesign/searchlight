@@ -40,6 +40,15 @@ type Config struct {
 	Limits         direct.Limits
 }
 
+// LoadListener reads only the standalone Searchlight listener settings.
+// Client trust and grants belong to the product on either listener.
+func LoadListener(lookup Lookup) (string, TLSFiles, error) {
+	env := &environment{lookup: lookup}
+	address := read(env, listenAddr)
+	files := TLSFiles{Certificate: read(env, tlsCert), Key: read(env, tlsKey)}
+	return address, files, env.err
+}
+
 // Load checks one command's settings before accessing files, connecting to
 // Hitch or opening a listener.
 func Load(command string, lookup Lookup) (Config, error) {
@@ -53,7 +62,6 @@ func Load(command string, lookup Lookup) (Config, error) {
 	c.Indexes = read(env, indexes)
 	switch command {
 	case Server:
-		c.Address = read(env, listenAddr)
 		c.CursorKeyFile = read(env, cursorKey)
 		c.Limits = direct.Limits{
 			Search: read(env, maxSearch), Write: read(env, maxWrite), Other: read(env, maxOther),
@@ -72,7 +80,10 @@ func Load(command string, lookup Lookup) (Config, error) {
 		return Config{}, errors.New("invalid command")
 	}
 	if c.Address != "" {
-		c.TLS = TLSFiles{CA: read(env, tlsClientCA), Certificate: read(env, tlsCert), Key: read(env, tlsKey)}
+		c.TLS.Certificate, c.TLS.Key = read(env, tlsCert), read(env, tlsKey)
+	}
+	if command == Server || c.Address != "" {
+		c.TLS.CA = read(env, tlsClientCA)
 		c.MetricsReaders = read(env, metricsReaders)
 	}
 	if env.err != nil {

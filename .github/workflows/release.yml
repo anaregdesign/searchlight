@@ -83,6 +83,13 @@ jobs:
 
           if [[ "$selected" == server ]]; then
             GOBIN="$consumer/bin" go -C "$consumer" install "$package@$version"
+            cp scripts/testdata/hosting_test.go "$consumer/"
+            go -C "$consumer" get "$module/hosting@$version"
+            go -C "$consumer" mod tidy
+            go -C "$consumer" test -count=1 -v -run '^TestServingModule$' | tee "$consumer/test.log"
+            grep -q '^--- PASS: TestServingModule ' "$consumer/test.log"
+            test "$(go -C "$consumer" list -m -f '{{.Version}}' "$module")" = "$version"
+            go -C "$consumer" mod edit -json | jq -e '.Replace == null' > /dev/null
             for command in searchlight searchlight-init searchlight-maintain searchlight-rebuild; do
               if output=$("$consumer/bin/$command" unexpected 2>&1) || [[ "$output" != *'accepts no command-line arguments'* ]]; then
                 printf '%s did not reject an unexpected argument: %s\n' "$command" "$output" >&2
