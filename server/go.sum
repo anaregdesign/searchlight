@@ -10,7 +10,7 @@ github.com/anaregdesign/searchlight/pb v0.2.0 h1:XVMPGjL0bEZE5fzRvvYdTH+ZTTrqO/P
 github.com/anaregdesign/searchlight/pb v0.2.0/go.mod h1:cXll9RVwGGFLtCo/KlK4EI7sqVVxwMNxEt6+j1E/jVI=
 github.com/anaregdesign/searchlight/sdks/go v0.4.0 h1:ehnMvHktbkBCvoYd1g917xOM2P4aHsQaKflBhj0dCh0=
 github.com/anaregdesign/searchlight/sdks/go v0.4.0/go.mod h1:rKlffCznQVDg6RFZR8mpJSTBQWd6OTGkdCGcmgPytD8=
-github.com/anaregdesign/searchlight/sdks/go/direct v0.8.0 h1:bpVQZ16jPSC1sFAszRoALuX7cDx/hv32yIlSezNTR78=
+github.com/anaregdesign/searchlight/sdks/go/direct v0.8.0 h1:ezL4MmrtP8kVw+cAwqRCzo+D77sVTmjjOVaBFb9OTjg=
 github.com/anaregdesign/searchlight/sdks/go/direct v0.8.0/go.mod h1:41Erhx0R54SnEtEyHfxi7Z7XrGOMRaB/bAUm/PTn8Js=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=

@@ -62,7 +62,7 @@ The [schema](../server/internal/config/schema.go) declares the settings below. T
 
 ## Operational details
 
-- Run `searchlight-init` with the same index registrations as the Server. An omitted partition count means one. Use sorted, unique fields. Each registration requires `namespace` and `name`. Use unique names within a Namespace. Only a Namespace selects a Keyspace. For example, `main` selects `searchlight.main`.
+- Run `searchlight-init` with the same index registrations as the Server. An omitted partition count means one. Use sorted, unique fields. Each registration requires `namespace` and `name`. Use unique names and unique explicit epochs within a Namespace. Only a Namespace selects a Keyspace. For example, `main` selects `searchlight.main`.
 - Keep the same cursor key on every Server. Rotation invalidates previous cursors. The admission budget reserves 48 MiB per Search, 384 MiB per Write and 16 MiB per other call. Process memory can exceed this budget.
 - Continuous `searchlight-maintain` uses incoming TLS settings only when its metrics listener is enabled. A single pass ignores the metrics address and incoming TLS settings.
 - Run `searchlight-rebuild` with exactly one destination index and a source with the same Namespace and name. Require distinct explicit epochs. Each epoch is 32 lowercase hexadecimal digits.

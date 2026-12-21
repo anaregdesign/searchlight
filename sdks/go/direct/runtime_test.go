@@ -19,6 +19,18 @@ func TestExplicitConfiguration(t *testing.T) {
 	if ValidateIndexes([]Index{i, i}) == nil {
 		t.Fatal("duplicate index")
 	}
+	left, right := i, i
+	left.Epoch = "1234567890abcdef1234567890abcdef"
+	right.Epoch = left.Epoch
+	right.Name = "secondary"
+	if ValidateIndexes([]Index{left, right}) == nil {
+		t.Fatal("duplicate explicit epoch in Namespace")
+	}
+	right.Namespace = "preview"
+	right.Name = left.Name
+	if err := ValidateIndexes([]Index{left, right}); err != nil {
+		t.Fatal("distinct Namespaces", err)
+	}
 	if _, e := Open(t.Context(), Config{Indexes: []Index{i}, CursorKey: make([]byte, 32)}); e == nil {
 		t.Fatal("nil Hitch client")
 	}

@@ -59,12 +59,20 @@ func ValidateIndexes(regs []Index) error {
 		return errors.New("at least one index is required")
 	}
 	names := map[string]bool{}
+	epochs := map[[2]string]bool{}
 	for _, r := range regs {
 		key := r.qualified()
 		if _, err := r.config(); err != nil || names[key] {
 			return errors.New("invalid registration or duplicate index within Namespace")
 		}
 		names[key] = true
+		if r.Epoch != "" {
+			pair := [2]string{r.Namespace, r.Epoch}
+			if epochs[pair] {
+				return errors.New("duplicate epoch within Namespace")
+			}
+			epochs[pair] = true
+		}
 	}
 	return nil
 }

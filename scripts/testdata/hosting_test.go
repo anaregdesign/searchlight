@@ -178,10 +178,21 @@ func TestHostedServer(t *testing.T) {
 	code(err, connect.CodeNotFound)
 	must(write(hosted, "host-a"))
 	must(write(standalone, "host-b"))
+	// Two indexes share one Group. A second Namespace uses the same
+	// index name and its own Group. Reuse one document ID on all three.
+	for _, ns := range []string{"main", "preview"} {
+		other, err := hosted.DescribeIndex(ctx, ns, "articles")
+		must(err)
+		_, err = hosted.Write(ctx, &sdk.WriteRequest{Namespace: ns, Index: "articles", Epoch: other.Epoch, Changes: []*sdk.Change{
+			// Tombstones leave the ranking corpus for TestIntegration unchanged.
+			sdk.Delete("host-a", 1),
+		}})
+		must(err)
+	}
 	// A hosted writer and an independently connected worker share only
 	// Hitch. Denied calls and the unmodified standalone writer emit nothing.
-	observer("searchlight.main", 1)
-	observer("searchlight.preview", 0)
+	observer("searchlight.main", 2)
+	observer("searchlight.preview", 1)
 	req := &sdk.GetRequest{Namespace: "main", Index: name, Epoch: epoch, Id: "host-a"}
 	a, err := hosted.Get(ctx, req)
 	must(err)
@@ -262,7 +273,7 @@ func TestHostedServer(t *testing.T) {
 	defer replacement.Close()
 	must(replacement.Once(ctx))
 	go func() { done <- replacement.RunWorkers(ctx) }()
-	observer("searchlight.main", 2)
+	observer("searchlight.main", 3)
 	must(replacement.Close())
 	if err := <-done; err != context.Canceled {
 		t.Fatal("replacement", err)

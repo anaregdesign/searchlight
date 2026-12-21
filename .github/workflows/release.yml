@@ -204,12 +204,12 @@ jobs:
           {
             printf 'Searchlight %s Go module.\n\n```sh\n%s\n```\n\n' "${TAG%/*}" "$INSTALL"
             if [[ "$TAG" == server/* ]]; then
-              printf '[Server settings and upgrade instructions](%s/docs/configuration.md) · [Environment contract](%s/docs/environment.md) · [Prometheus and probes](%s/docs/prometheus.md)\n\n' "$docs" "$docs" "$docs"
-              printf 'Use dedicated Hitch Keyspaces and review the [runbook](%s/docs/runbook.md) before installation.\n\n' "$docs"
+              printf '[Server settings](%s/docs/configuration.md) · [Environment contract](%s/docs/environment.md) · [Prometheus and probes](%s/docs/prometheus.md)\n\n' "$docs" "$docs" "$docs"
+              printf 'Provision one empty Hitch Keyspace per Namespace and review the [runbook](%s/docs/runbook.md) before installation.\n\n' "$docs"
               printf 'Linux amd64 and arm64\n\n```sh\ndocker pull %s\ndocker pull %s\n```\n\n' "$IMAGE" "$PINNED"
             elif [[ "$TAG" == sdks/go/direct/* ]]; then
-              printf '[Prometheus migration](%s/docs/metrics.md) · [Shared metrics and probes](%s/docs/prometheus.md)\n\n' "$docs" "$docs"
+              printf '[Prometheus metrics](%s/docs/metrics.md) · [Shared metrics and probes](%s/docs/prometheus.md)\n\n' "$docs" "$docs"
             fi
-            printf '[Setup](%s/README.md) · [Changes and compatibility](%s/CHANGELOG.md) · [Verification](%s/docs/verification.md)\n' "$docs" "$docs" "$docs"
+            printf '[Setup](%s/README.md) · [Changes](%s/CHANGELOG.md) · [Verification](%s/docs/verification.md)\n' "$docs" "$docs" "$docs"
           } | gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "$TAG" --latest=false --notes-file -

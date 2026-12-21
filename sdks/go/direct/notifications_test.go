@@ -3,6 +3,7 @@ package direct
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -152,6 +153,68 @@ func TestExpiryAndReplacement(t *testing.T) {
 		cancel()
 		if err := <-done; !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
+		}
+	})
+}
+
+func TestNamespaceRotation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const n = 24
+		bindings := map[string]api.Binding{}
+		feeds := map[string]*subscription{}
+		var checks [n]atomic.Int32
+		var acks [n]atomic.Int32
+		var probes [n]eventProbe
+		pool, err := workerpool.New(workerpool.Limits{Workers: 1, Streams: 1, Controls: 1, Queue: 1, Registrations: n * 2, Bytes: 32 << 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range n {
+			ns := fmt.Sprintf("tenant%d", i)
+			name := ns + ".a"
+			bindings[name] = api.Binding{Backend: &probes[i]}
+			feeds[ns] = &subscription{targets: map[uint32]markerTarget{1: {name, func([]byte, []byte) bool { return true }}}, receive: func(ctx context.Context) (*hitch.Delivery, func(context.Context, []byte) error, error) {
+				turn := checks[i].Add(1)
+				// Rotate blocked, idle and active streams under one slot.
+				if i%3 == 0 {
+					<-ctx.Done()
+					return nil, nil, ctx.Err()
+				}
+				time.Sleep(350 * time.Millisecond)
+				if i%3 == 1 || turn > 1 {
+					return nil, nil, nil
+				}
+				return delivery("aa"), func(context.Context, []byte) error { acks[i].Add(1); return nil }, nil
+			}}
+		}
+		m := &Maintenance{bindings: bindings, metrics: api.NewMaintenanceMetrics(bindings, nil), feeds: feeds}
+		if err = m.RegisterWorkers(pool, nil); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- pool.Run(ctx) }()
+		<-pool.Started()
+		for range 120 {
+			time.Sleep(time.Second)
+			s := pool.Stats()
+			if s.Used.Streams > 1 || s.Used.Workers > 1 || s.Used.Controls > 1 || s.Used.Bytes > 32<<20 || s.Running > 2 || s.Registered != n*2 {
+				t.Fatal("budget", s)
+			}
+		}
+		synctest.Wait()
+		for i := range n {
+			if checks[i].Load() == 0 || probes[i].calls.Load() < 2 || i%3 == 2 && acks[i].Load() != 1 {
+				t.Errorf("target %d: checks=%d passes=%d acks=%d", i, checks[i].Load(), probes[i].calls.Load(), acks[i].Load())
+			}
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if got := pool.Stats().Used; got != (workerpool.Cost{}) {
+			t.Fatal(got)
 		}
 	})
 }

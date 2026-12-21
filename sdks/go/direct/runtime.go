@@ -66,7 +66,7 @@ func bind(ctx context.Context, client *hitch.Client, indexes []Index, initialize
 	for _, r := range indexes {
 		db, err := openIndex(ctx, client, r, initialize)
 		if err != nil {
-			return nil, fmt.Errorf("open index %q: %w", r.Name, err)
+			return nil, fmt.Errorf("open index %q: %w", r.qualified(), err)
 		}
 		bindings[r.qualified()] = api.Binding{Backend: db, Readers: slices.Clone(r.Readers), Writers: slices.Clone(r.Writers)}
 	}
