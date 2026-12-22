@@ -314,3 +314,8 @@ testhostownspoolshutdown testleannamespaces testnamespaceisolation
 testnamespacerejectssiblingscan testnamespaceunknowncommitandforeignrecords
 testsharedcachekeepsheadsauthoritative universal
 testnamespacerotation
+ack acknowledgments blocked books confirm_exact coverage crash delivers eligible
+fences free gap_scope holds incarnation managed quiesce receiver receiver_count
+receivers releaseassignments searchlight_maintenance_consumer sl-recv-01
+sl-recv-02 sl-recv-03 subscribemany testblockedpass testleanreceiver
+testreceiveridle testreceivershutdown unmanaged watch

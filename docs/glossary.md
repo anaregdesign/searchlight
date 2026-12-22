@@ -188,6 +188,10 @@ See the [Namespace contract](specification.md#namespace). The use column identif
 | G148 | Hitch Consumer | Identity used by a replica for a particular subscription across changes of the executing worker. SL-NS-04. | SL-17 |
 | G149 | assignment lease | Time during which Hitch allows the current owner of a Group partition to acknowledge its delivery. SL-NS-04. | SL-17 |
 | G150 | breaking release | Release introducing a single new contract for clients, wire formats, settings and storage on a fresh deployment. SL-NS-05. | SL-18, SL-22 |
+| G151 | Receiver | A Camp slot for the reader shared by all enabled maintenance positions in one runtime. | SL-17 |
+| G152 | Assignment snapshot | The complete set of positions assigned to this Hitch Consumer at one observed revision. | SL-17 |
+| G153 | Routing revision | Revision of the specific Topic in one Keyspace and cluster incarnation. | SL-17 |
+| G154 | SubscribeMany | Hitch operation returning deliveries from several assigned positions on one logical stream. | SL-17 |
 
 ### Exact spellings and scopes
 

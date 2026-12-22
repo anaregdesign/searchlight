@@ -240,13 +240,13 @@ Use a four-byte index handle with an immutable mapping to the index ID and full 
 
 ### SL-NS-04 · Shared maintenance
 
-Use one [subscription](../sdks/go/direct/notifications.go) per enabled Binding. Keep opt-in notifications per index. Use one replay Topic `searchlight-maintenance` with a single partition numbered zero and Group `searchlight-maintain` per such Keyspace. Configure bounded retention before Hitch bootstrap. Leave `retain_until_ack` off.
+Use one [Receiver](maintenance.md) across enabled Bindings with one subscription position per Binding. Keep opt-in notifications per index. Use one replay Topic `searchlight-maintenance` with a single partition numbered zero and Group `searchlight-maintain` per such Keyspace. Configure bounded retention before Hitch bootstrap. Leave `retain_until_ack` off.
 
 Only a Write that changes visible state attaches one versioned marker with index ID and epoch to the first changed head in the final Apply. Never remove the marker on retry.
 
 - Verify every marker against its key and registered history. For `a, ab, a` run two maintenance passes. Acknowledge the entire delivery only after both succeed under a valid assignment lease. Never acknowledge an empty delivery, a failed pass or a stale epoch. Stop and report an invalid delivery. Never reset a Group automatically.
-- Use one outstanding delivery per subscription. Size it for the 30-second Hitch deadline including transport. Closing a stream does not release the assignment lease. Reopening cannot extend the delivery deadline. Use a distinct Hitch Consumer per replica and subscription. Keep it stable across worker changes. Resume from durable progress after takeover.
-- Use one SharedWorkerPool per process running maintenance. Adding a Namespace must add no dedicated worker, subscription reader, timer or connection. Rotate bounded receive opportunities fairly. Use rate-limited `Inspect` as a hint for disconnected targets. Preserve [startup, retry and reconciliation](maintenance.md#scheduling-and-recovery). Recheck every affected index after a gap. Retain observations across worker changes in one process. For age-based cleanup require an unchanged stage revision for at least ten minutes and keep the SL-17 guards. Restart begins a new observation.
+- Use one outstanding delivery per subscription. Size it for the 30-second Hitch deadline including transport. Closing a stream does not release the assignment lease. Reopening cannot extend the delivery deadline. Use a distinct Hitch Consumer per replica. Keep it stable across worker changes. Resume from durable progress after takeover.
+- Use one SharedWorkerPool per process running maintenance. Adding a Namespace must add no dedicated worker, subscription reader, timer or connection. Watch assignment changes and read only assigned positions using SubscribeMany. Wait without an idle scan. Preserve [startup, retry and reconciliation](maintenance.md#scheduling-and-recovery). Recheck every affected index after a gap. Retain observations across worker changes in one process. For age-based cleanup require an unchanged stage revision for at least ten minutes and keep the SL-17 guards. Restart begins a new observation.
 
 ### SL-NS-05 · Initialize empty storage
 
