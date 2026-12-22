@@ -53,6 +53,11 @@ var (
 		format: "nonempty JSON array", example: `[{"name":"articles","namespace":"main","fields":["body"],"epoch":"234567890abcdef1234567890abcdef1"}]`,
 		scope: allCommands, rule: required, parse: registrations,
 	})
+	healthAddr = declare(variable[string]{
+		name: "SEARCHLIGHT_HEALTH_ADDR", meaning: "Private HTTP health listener. Omit to disable",
+		format: "host:port", example: "127.0.0.1:8081",
+		scope: "searchlight and continuous searchlight-maintain", rule: optional, parse: address,
+	})
 	listenAddr = declare(variable[string]{
 		name: "SEARCHLIGHT_LISTEN_ADDR", meaning: "Server HTTPS listen address",
 		format: "host:port", example: "127.0.0.1:8080",

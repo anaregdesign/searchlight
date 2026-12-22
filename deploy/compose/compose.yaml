@@ -47,13 +47,14 @@ x-metrics-env: &metrics-env
   SEARCHLIGHT_TLS_METRICS_CLIENT_URIS: '["spiffe://searchlight-fixture/metrics"]'
 x-server: &server
   <<: *client
-  ports: ["127.0.0.1::8080"]
+  ports: ["127.0.0.1::8080", "127.0.0.1::8081"]
   volumes:
     - *identity
     - &server-tls "${SEARCHLIGHT_TEST_DIR:?}/server:/tls:ro"
     - "${SEARCHLIGHT_TEST_DIR:?}/cursor-key:/cursor-key:ro"
   environment:
     <<: [*client-env, *metrics-env]
+    SEARCHLIGHT_HEALTH_ADDR: ":8081"
     SEARCHLIGHT_LISTEN_ADDR: "0.0.0.0:8080"
     SEARCHLIGHT_CURSOR_KEY_FILE: /cursor-key
 
@@ -105,9 +106,11 @@ services:
     entrypoint: ["/usr/local/bin/searchlight-init"]
   maintenance:
     <<: *client
+    ports: ["127.0.0.1::8081"]
     entrypoint: ["/usr/local/bin/searchlight-maintain"]
     environment:
       <<: [*client-env, *metrics-env]
+      SEARCHLIGHT_HEALTH_ADDR: ":8081"
       SEARCHLIGHT_METRICS_LISTEN_ADDR: "0.0.0.0:8080"
     volumes:
       - *identity

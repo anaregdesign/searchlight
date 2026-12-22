@@ -75,12 +75,14 @@ and [Whistle](https://github.com/anaregdesign/whistle/blob/main/docs/metrics.md)
 
 ## Health probes
 
-**OPS-01** After transport and access checks the foreground Server returns an
+**OPS-01** [Issue #25](https://github.com/anaregdesign/searchlight/issues/25) moves both probes to a separate private HTTP listener. Set `SEARCHLIGHT_HEALTH_ADDR` on the Server and continuous maintenance worker. Omit it to disable the listener. No credentials are required. Unknown paths return 404. Unsupported methods return 405 with `Allow: GET, HEAD`. Each listener returns an
 empty body and `Cache-Control: no-store` for both GET and HEAD. A listener
 that can respond returns 204 at `/livez` without consulting storage, including
 during drain. At `/readyz` it returns 204 when ready to serve and 503 during
 drain or when product readiness checks fail. A storage outage should remove
 a target from traffic without inducing a restart loop.
+
+HP-01 and HP-02 apply to both roles. The Server uses its index checks and the worker reports its local run state after manifests open. HP-03 limits concurrent dependency checks to one. Callers share a two second deadline and reuse a completed result for less than one second. Drain takes effect immediately, even with a cached success. HP-04 compares 60 Lean cases with the private HTTP handler.
 
 ## Verification
 

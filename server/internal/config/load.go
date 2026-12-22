@@ -28,26 +28,26 @@ type Hitch struct {
 // Config captures one command's settings. A worker without a listener does not
 // need a TLS identity for serving metrics.
 type Config struct {
-	Command             string
-	Hitch               Hitch
-	Indexes             []direct.Index
-	RebuildSource       direct.Index
-	MaintainOnce        bool
-	MaintenanceConsumer string
-	Address             string
-	TLS                 TLSFiles
-	MetricsReaders      []string
-	CursorKeyFile       string
-	Limits              direct.Limits
+	Command                string
+	Hitch                  Hitch
+	Indexes                []direct.Index
+	RebuildSource          direct.Index
+	MaintainOnce           bool
+	MaintenanceConsumer    string
+	Address, HealthAddress string
+	TLS                    TLSFiles
+	MetricsReaders         []string
+	CursorKeyFile          string
+	Limits                 direct.Limits
 }
 
 // LoadListener reads only the standalone Searchlight listener settings.
 // Client trust and grants belong to the product on either listener.
-func LoadListener(lookup Lookup) (string, TLSFiles, error) {
+func LoadListener(lookup Lookup) (string, string, TLSFiles, error) {
 	env := &environment{lookup: lookup}
 	address := read(env, listenAddr)
 	files := TLSFiles{Certificate: read(env, tlsCert), Key: read(env, tlsKey)}
-	return address, files, env.err
+	return address, read(env, healthAddr), files, env.err
 }
 
 // Load checks one command's settings before accessing files, connecting to
@@ -68,6 +68,7 @@ func Load(command string, lookup Lookup) (Config, error) {
 		c.MaintainOnce = read(env, maintainOnce)
 		if !c.MaintainOnce {
 			c.Address = read(env, metricsAddr)
+			c.HealthAddress = read(env, healthAddr)
 		}
 	case Rebuild:
 		c.RebuildSource = read(env, rebuildSource)

@@ -24,7 +24,9 @@ run_cmd do
     | throwError "ServiceOperations module missing"
   let required := #[`ServiceOperations.distinct, `ServiceOperations.complete,
     `ServiceOperations.counters, `ServiceOperations.histogram, `ServiceOperations.handler_labels,
-    `ServiceOperations.admission_labels, `ServiceOperations.live, `ServiceOperations.ready]
+    `ServiceOperations.admission_labels, `ServiceOperations.live, `ServiceOperations.ready,
+    `ServiceOperations.same_head, `ServiceOperations.drain_overrides, `ServiceOperations.no_overlap,
+    `ServiceOperations.expiry, `ServiceOperations.drain_sticky]
   let allowed := #[`propext, `Classical.choice, `Quot.sound]
   let mut checked := #[]
   for decl in env.header.moduleData[idx]!.constants do

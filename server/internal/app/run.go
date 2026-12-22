@@ -16,6 +16,7 @@ import (
 	"github.com/anaregdesign/searchlight/sdks/go/direct"
 	"github.com/anaregdesign/searchlight/server/hosting"
 	"github.com/anaregdesign/searchlight/server/internal/config"
+	"github.com/anaregdesign/searchlight/server/internal/health"
 	"github.com/anaregdesign/searchlight/server/internal/transport"
 )
 
@@ -106,16 +107,18 @@ func maintain(ctx context.Context, cfg config.Config) error {
 		defer srv.Close()
 		stopped = done
 	}
-	err = worker.RunWorkers(work)
-	if errors.Is(err, context.Canceled) && work.Err() != nil {
-		select {
-		case failure := <-stopped:
-			return failure
-		default:
-			return nil
+	return health.Run(work, cfg.HealthAddress, nil, func(ctx context.Context) error {
+		err := worker.RunWorkers(ctx)
+		if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+			select {
+			case failure := <-stopped:
+				return failure
+			default:
+				return nil
+			}
 		}
-	}
-	return err
+		return err
+	})
 }
 
 func serve(ctx context.Context, lookup config.Lookup) error {
@@ -123,12 +126,12 @@ func serve(ctx context.Context, lookup config.Lookup) error {
 	if err != nil {
 		return err
 	}
-	address, files, err := config.LoadListener(lookup)
+	address, healthAddr, files, err := config.LoadListener(lookup)
 	if err != nil {
 		return err
 	}
 	files.CA = cfg.ClientCAFile()
-	tlsConfig, err := transport.ListenerTLS(files, tls.VerifyClientCertIfGiven)
+	tlsConfig, err := transport.ListenerTLS(files, tls.RequireAndVerifyClientCert)
 	if err != nil {
 		return err
 	}
@@ -140,25 +143,29 @@ func serve(ctx context.Context, lookup config.Lookup) error {
 	handler := http.NewServeMux()
 	handler.Handle(rt.Handler())
 	handler.Handle("/metrics", rt.Metrics())
-	handler.Handle("/livez", rt.Probes())
-	handler.Handle("/readyz", rt.Probes())
-	// Anonymous TLS is permitted only for network-restricted health probes.
 	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: cfg.Limits.Timeout, WriteTimeout: cfg.Limits.Timeout + 5*time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
 		TLSConfig: tlsConfig,
 	}
 	done := make(chan error, 1)
-	go func() { done <- server.ListenAndServeTLS("", "") }()
-	select {
-	case err := <-done:
+	ln, err := net.Listen("tcp", address)
+	if err != nil {
 		return err
-	case <-ctx.Done():
-		rt.Drain()
-		shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		if e := server.Shutdown(shutdown); e != nil {
-			_ = server.Close()
-			return e
-		}
-		return nil
 	}
+	defer ln.Close()
+	return health.Run(ctx, healthAddr, rt.Ready, func(ctx context.Context) error {
+		go func() { done <- server.ServeTLS(ln, "", "") }()
+		select {
+		case err := <-done:
+			return err
+		case <-ctx.Done():
+			rt.Drain()
+			shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if e := server.Shutdown(shutdown); e != nil {
+				_ = server.Close()
+				return e
+			}
+			return nil
+		}
+	})
 }

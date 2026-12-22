@@ -117,7 +117,7 @@ The use column identifies the defining requirements. These terms apply across th
 | G87 | Gateway | Hitch SDK connection through an authorized proxy with client credentials. | SL-19 |
 | G88 | Server | Stateless Searchlight process accepting the public RPCs. A qualified sibling Server belongs to its own service. | SL-19 |
 | G89 | admission | Reserving finite capacity to run an operation. A drain stops new admissions before shutdown. | SL-20 |
-| G90 | readiness | Ability to serve the configured indexes. Liveness checks only whether the process responds. | SL-20 |
+| G90 | readiness | Ability to serve the configured indexes or run continuous maintenance outside drain. | SL-20 |
 | G91 | CI | Automated checks required for proposed changes and releases. | SL-21 |
 | G92 | release | Versioned distribution of a Go module, Server image or recorded set of these artifacts. | SL-22 |
 | G93 | differential trace | Sequence of inputs and observations compared between an independent model and a production path. | SL-21 |
@@ -191,6 +191,8 @@ See the [Namespace contract](specification.md#namespace). The use column identif
 | G151 | Receiver | A Camp slot for the reader shared by all enabled maintenance positions in one runtime. | SL-17 |
 | G152 | Assignment snapshot | The complete set of positions assigned to this Hitch Consumer at one observed revision. | SL-17 |
 | G153 | Routing revision | Revision of the specific Topic in one Keyspace and cluster incarnation. | SL-17 |
+| G155 | Liveness | A responding process can continue running independently of storage. | SL-20 |
+| G156 | Health listener | A private HTTP port for the two probes without credentials. | SL-20 |
 | G154 | SubscribeMany | Hitch operation returning deliveries from several assigned positions on one logical stream. | SL-17 |
 
 ### Exact spellings and scopes
