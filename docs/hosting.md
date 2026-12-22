@@ -15,7 +15,7 @@
 
 ## Verification
 
-See the [verification record](verification.md) for the assumptions and limits of the model. The standalone Server keeps its HTTPS probes restricted to the deployment network. The host chooses its own probe access policy. Run `searchlight-maintain` separately or open a [maintenance worker](maintenance.md#hosting) through the hosting package.
+See the [verification record](verification.md) for the assumptions and limits of the model. The standalone Server uses a separate HTTP listener for private probes. The host chooses its own probe access policy. Run `searchlight-maintain` separately or open a [maintenance worker](maintenance.md#hosting) through the hosting package.
 
 ## Example
 

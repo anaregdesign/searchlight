@@ -1,5 +1,9 @@
 # Changes
 
+## Server v0.10.0
+
+- Move probes to a dedicated private HTTP port. Set `SEARCHLIGHT_HEALTH_ADDR` on the Server and continuous worker. RPC and metrics listeners require mTLS. No SDK or storage changes.
+
 ## Server and Direct SDK v0.9.0
 
 - Use Camp v0.4.0 and Hitch SDK v0.18.0 with Store and Gateway v0.23.1.

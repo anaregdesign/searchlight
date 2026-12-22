@@ -16,3 +16,6 @@ check_contract() {
 }
 check_contract sdks/go/direct/internal/api TestMetricContract
 check_contract sdks/go/direct/internal/api TestProbeContract
+(cd formal && lake env lean -DwarningAsError=true --run ../scripts/verify-probes.lean) > "$out/probes"
+diff -u server/internal/health/testdata/probes.txt "$out/probes"
+check_contract server/internal/health TestPrivateProbes

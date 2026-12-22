@@ -27,7 +27,7 @@ Example registration for two partitions with a writer and a reader.
 
 Run `searchlight-init` once before starting the `searchlight` Servers and `searchlight-maintain`. An omitted epoch is generated during initialization and read from the manifest on subsequent starts. To assert a specific history, supply its `epoch` explicitly on every replica. A successful initialization can be repeated. Never respond to a mismatch by deleting the manifest.
 
-Keep the public RPC port on a private network. Restrict `/livez` and `/readyz` to internal probes because they accept TLS without a client certificate. The Server accepts GET and HEAD on both probes. Grant [Prometheus](metrics.md) access separately. The maintenance process must continue to run. See [notification setup and recovery](maintenance.md) before enabling `maintenance_events` on any index. At 32 visible runs in a partition, writes can receive `RESOURCE_EXHAUSTED` until a merge completes.
+Keep the public RPC port on a private network. Set `SEARCHLIGHT_HEALTH_ADDR=:8081` on each Pod for private HTTP probes at `/livez` and `/readyz`. Keep this port out of Services and ingress. Choose a different port for worker metrics. The Server accepts GET and HEAD on both probes. Grant [Prometheus](metrics.md) access separately. The maintenance process must continue to run. See [notification setup and recovery](maintenance.md) before enabling `maintenance_events` on any index. At 32 visible runs in a partition, writes can receive `RESOURCE_EXHAUSTED` until a merge completes.
 
 ## Rebuild and recover
 

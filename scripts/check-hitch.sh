@@ -95,12 +95,12 @@ wait_status() {
     local url=$1 want=$2 code i
     for ((i=0; i<60; i++)); do
         if code=$(curl --disable --silent --noproxy '*' --max-time 4 --output "$work/probe-body" --dump-header "$work/probe-headers" \
-            --write-out '%{http_code}' --cacert "$SEARCHLIGHT_TEST_DIR/server/ca.pem" "$url") &&
+            --write-out '%{http_code}' "$url") &&
             [[ $code == "$want" ]]; then
             test ! -s "$work/probe-body"
             grep -Eiq '^cache-control: no-store[[:space:]]*$' "$work/probe-headers"
             code=$(curl --disable --silent --noproxy '*' --max-time 4 --head --output "$work/probe-headers" \
-                --write-out '%{http_code}' --cacert "$SEARCHLIGHT_TEST_DIR/server/ca.pem" "$url")
+                --write-out '%{http_code}' "$url")
             [[ $code == "$want" ]]
             grep -Eiq '^cache-control: no-store[[:space:]]*$' "$work/probe-headers"
             return
@@ -128,8 +128,10 @@ wait_servers() {
     SEARCHLIGHT_TEST_URL="https://$(published_address server 8080)"
     SEARCHLIGHT_TEST_PEER_URL="https://$(published_address peer 8080)"
     export SEARCHLIGHT_TEST_URL SEARCHLIGHT_TEST_PEER_URL
-    wait_status "$SEARCHLIGHT_TEST_URL/readyz" 204
-    wait_status "$SEARCHLIGHT_TEST_PEER_URL/readyz" 204
+    health_url="http://$(published_address server 8081)"
+    wait_status "$health_url/readyz" 204
+    wait_status "http://$(published_address maintenance 8081)/readyz" 204
+    wait_status "http://$(published_address peer 8081)/readyz" 204
     test -n "$(compose ps --status running -q maintenance)"
 }
 wait_servers
@@ -185,7 +187,13 @@ expect_denial() {
         exit 1
     fi
 }
-for role in missing unnamed ambiguous; do
+# With no certificate TLS must reject even a formerly anonymous path.
+if curl --disable --silent --noproxy '*' --max-time 5 --output /dev/null \
+    --cacert "$SEARCHLIGHT_TEST_DIR/server/ca.pem" "$SEARCHLIGHT_TEST_URL/readyz"; then
+    echo "RPC listener accepted a client without a certificate" >&2
+    exit 1
+fi
+for role in unnamed ambiguous; do
     expect_denial "$role" /metrics 401
     expect_denial "$role" /searchlight.v1.SearchlightService/DescribeIndex 401
 done
@@ -251,5 +259,5 @@ compose up --detach --force-recreate server peer maintenance
 wait_servers
 SEARCHLIGHT_TEST_RESTART=1 test_consumer -count=1 -v -run '^TestIntegration$' "$remote_module"
 compose stop --timeout 5 store-1 store-2 store-3
-wait_status "$SEARCHLIGHT_TEST_URL/readyz" 503
-wait_status "$SEARCHLIGHT_TEST_URL/livez" 204
+wait_status "$health_url/readyz" 503
+wait_status "$health_url/livez" 204

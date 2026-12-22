@@ -108,6 +108,8 @@ of the revision during index prefixing.
 
 ## Product evidence
 
+[Issue #25](https://github.com/anaregdesign/searchlight/issues/25) covers HP-01 through HP-04. The ServiceOperations proofs check method parity, drain and check admission. `TestPrivateProbes` compares 60 responses with the model. Go tests exercise overlapping checks, deadlines and recovery. The network policy and the accuracy of process observations are deployment assumptions.
+
 [Issue #4](https://github.com/anaregdesign/searchlight/issues/4) · [Implementation #2](https://github.com/anaregdesign/searchlight/issues/2) · [Issue #1](https://github.com/anaregdesign/searchlight/issues/1) · [Service](specification.md) · [Storage](storage.md) · [Operations](operations.md) · [Glossary](glossary.md)
 
 This record starts from [cba435f](https://github.com/anaregdesign/searchlight/commit/cba435f3dc3a12a25a2bfcbcbd43cb2b6283eca2). Run the checks against the model in the same checkout as these documents. Each row below is an acceptance criterion for the service. Entries in the evidence section specify the smaller subset already checked.

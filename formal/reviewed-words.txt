@@ -321,3 +321,4 @@ sl-recv-02 sl-recv-03 subscribemany testblockedpass testleanreceiver
 testreceiveridle testreceivershutdown unmanaged watch
 combines goroutine imply inspections leaders loss movement prefixing reported settling
 testlivereceiver testscopedmarkerpinsroutingrevision teststandalonereceiveridle
+hp-01 hp-02 hp-03 hp-04 ingress less moves overlapping pod responding searchlight_health_addr testprivateprobes

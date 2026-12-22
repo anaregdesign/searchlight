@@ -154,7 +154,7 @@ func loadStandalone(lookup Lookup) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	cfg.Address, _, err = LoadListener(lookup)
+	cfg.Address, cfg.HealthAddress, _, err = LoadListener(lookup)
 	return cfg, err
 }
 
@@ -207,6 +207,7 @@ func TestServerRejectsInvalidValues(t *testing.T) {
 		rpcTimeout.name:     {"999us", "601s", ""},
 		tlsKey.name:         {" "},
 		metricsReaders.name: {"null", "{}", "[] []"},
+		healthAddr.name:     {"", "localhost", "a:65536", "a:0"},
 		listenAddr.name:     {"", "localhost", "a:65536", "a:0"},
 	} {
 		for _, raw := range invalid {

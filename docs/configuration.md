@@ -43,6 +43,7 @@ The [schema](../server/internal/config/schema.go) declares the settings below. T
 | `SEARCHLIGHT_HITCH_CERT_FILE` | Hitch coordinator or Gateway client certificate | all commands and shared hosts | required | PEM file path | — | `/hitch/cert.pem` | false |
 | `SEARCHLIGHT_HITCH_KEY_FILE` | Hitch client private key | all commands and shared hosts | required | PEM file path | — | `/hitch/key.pem` | true |
 | `SEARCHLIGHT_INDEXES` | Index registrations with distinct names within each Namespace | all commands and shared hosts | required | nonempty JSON array | — | `[{"name":"articles","namespace":"main","fields":["body"],"epoch":"234567890abcdef1234567890abcdef1"}]` | false |
+| `SEARCHLIGHT_HEALTH_ADDR` | Private HTTP health listener. Omit to disable | searchlight and continuous searchlight-maintain | optional | host:port | — | `127.0.0.1:8081` | false |
 | `SEARCHLIGHT_LISTEN_ADDR` | Server HTTPS listen address | searchlight | optional | host:port | `:8080` | `127.0.0.1:8080` | false |
 | `SEARCHLIGHT_CURSOR_KEY_FILE` | Shared cursor key for all serving replicas | searchlight and shared hosts | required | file path to exactly 32 random bytes | — | `/cursor-key` | true |
 | `SEARCHLIGHT_TLS_CERT_FILE` | Server TLS certificate | searchlight and continuous searchlight-maintain with metrics enabled | required | PEM file path | — | `/tls/cert.pem` | false |
