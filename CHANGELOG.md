@@ -1,5 +1,9 @@
 # Changes
 
+## Server v0.10.1
+
+- The release test now resolves the Direct SDK version required by the published Server. Use v0.10.1 for the private probe upgrade. The v0.10.0 workflow required Direct v0.10.0 in error after publishing its image. Both Server versions use Direct v0.9.0 and have identical runtime code.
+
 ## Server v0.10.0
 
 - Move probes to a dedicated private HTTP port. Set `SEARCHLIGHT_HEALTH_ADDR` on the Server and continuous worker. RPC and metrics listeners require mTLS. No SDK or storage changes.

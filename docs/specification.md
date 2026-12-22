@@ -42,7 +42,7 @@ claims, executable tests, assumptions and remaining limits.
 
 ## Migration
 
-For the Server upgrade from v0.9.0 to v0.10.0 keep existing indexes. Set
+For the Server upgrade from v0.9.0 to v0.10.1 keep existing indexes. Set
 `SEARCHLIGHT_HEALTH_ADDR` on each process that needs probes and use a
 different port for maintenance metrics. Change the probe target and the
 Server image together. The storage format and SDK versions are unchanged.
