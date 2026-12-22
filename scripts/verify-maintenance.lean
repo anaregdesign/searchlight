@@ -23,7 +23,9 @@ run_cmd do
   let some idx := env.getModuleIdx? `Maintenance | throwError "Missing Maintenance module"
   let required := #[`Maintenance.startup, `Maintenance.recovery, `Maintenance.isolated,
     `Maintenance.coalesced, `Maintenance.bounded, `Maintenance.after_pass,
-    `Maintenance.guarded, `Maintenance.budget]
+    `Maintenance.guarded, `Maintenance.budget, `Maintenance.receiver_count,
+    `Maintenance.coverage, `Maintenance.unique_targets, `Maintenance.confirm_exact,
+    `Maintenance.incomplete, `Maintenance.gap_scope, `Maintenance.reader_examples]
   let mut checked := #[]
   for decl in env.header.moduleData[idx]!.constants do
     if decl.isAxiom then throwError "Unexpected assumption {decl.name}"

@@ -3,14 +3,14 @@ module github.com/anaregdesign/searchlight/server
 go 1.26.11
 
 require (
-	github.com/anaregdesign/camp v0.1.0
-	github.com/anaregdesign/hitch/sdk v0.15.1
-	github.com/anaregdesign/searchlight/sdks/go/direct v0.8.0
+	github.com/anaregdesign/camp v0.4.0
+	github.com/anaregdesign/hitch/sdk v0.18.0
+	github.com/anaregdesign/searchlight/sdks/go/direct v0.9.0
 )
 
 require (
 	connectrpc.com/connect v1.21.1 // indirect
-	github.com/anaregdesign/hitch/pb v0.14.0 // indirect
+	github.com/anaregdesign/hitch/pb v0.17.0 // indirect
 	github.com/anaregdesign/searchlight/pb v0.2.0 // indirect
 	github.com/anaregdesign/searchlight/sdks/go v0.4.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect

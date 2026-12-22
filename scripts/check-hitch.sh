@@ -51,6 +51,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+if [[ -n ${SEARCHLIGHT_TEST_VERSION:-} && $SEARCHLIGHT_TEST_IMAGE == "$local_image" ]]; then
+    echo "Supply the published SEARCHLIGHT_TEST_IMAGE for this version" >&2
+    exit 1
+fi
+source scripts/testdata/consumer.sh
 
 if [[ $SEARCHLIGHT_TEST_IMAGE == "$local_image" ]]; then
     docker build --tag "$local_image" .
@@ -188,7 +193,7 @@ expect_denial reader /metrics 403
 
 # Test both public clients on the same index, with no Store ports on the host.
 CGO_ENABLED=0 GOOS=linux GOARCH="$(docker version --format '{{.Server.Arch}}')" \
-    go test -c -o "$work/parity" ./sdks/go/direct
+    test_consumer -c -o "$work/parity" "$direct_module"
 chmod 755 "$work/parity"
 compose run --rm --no-deps --entrypoint /parity \
     --volume "$work/parity:/parity:ro" --volume "$SEARCHLIGHT_TEST_DIR/writer:/writer:ro" \
@@ -197,7 +202,7 @@ compose run --rm --no-deps --entrypoint /parity \
 grep -q '^--- PASS: TestDirectRemote ' "$work/parity.log"
 # Exercise a public consumer with a listener that also trusts another CA.
 CGO_ENABLED=0 GOOS=linux GOARCH="$(docker version --format '{{.Server.Arch}}')" \
-    go test -c -o "$work/hosting" scripts/testdata/hosting_test.go
+    test_consumer -c -o "$work/hosting" "$PWD/scripts/testdata/hosting_test.go"
 chmod 755 "$work/hosting"
 mounts=()
 for role in writer reader metrics sibling-writer sibling-metrics; do
@@ -215,7 +220,7 @@ compose run --rm --no-deps --entrypoint /hosting --env "SEARCHLIGHT_INDEXES=$eve
     --env 'SEARCHLIGHT_TLS_METRICS_CLIENT_URIS=["spiffe://searchlight-fixture/metrics"]' \
     initialize -test.v -test.run '^TestHostedServer$' | tee "$work/hosting.log"
 grep -q '^--- PASS: TestHostedServer ' "$work/hosting.log"
-go test -count=1 -v -run '^TestIntegration$' ./sdks/go
+test_consumer -count=1 -v -run '^TestIntegration$' "$remote_module"
 if [[ ${SEARCHLIGHT_TEST_NODE:-0} == 1 ]]; then
     node sdks/node/test/integration.mjs
 fi
@@ -226,7 +231,7 @@ wait_samples 'sum by (instance) (searchlight_hitch_request_duration_seconds_coun
 wait_samples 'sum by (instance) (searchlight_maintenance_duration_seconds_count{job="searchlight",component="maintenance"})' 'maintenance:8080'
 compose restart --timeout 20 server peer
 wait_servers
-SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration$' ./sdks/go
+SEARCHLIGHT_TEST_RESTART=1 test_consumer -count=1 -v -run '^TestIntegration$' "$remote_module"
 # Fence every writer before building a new history. A retry must recognize
 # the exact existing copy, including tombstones, before it writes anything.
 compose stop --timeout 20 server peer maintenance
@@ -244,7 +249,7 @@ for attempt in first resume; do
 done
 compose up --detach --force-recreate server peer maintenance
 wait_servers
-SEARCHLIGHT_TEST_RESTART=1 go test -count=1 -v -run '^TestIntegration$' ./sdks/go
+SEARCHLIGHT_TEST_RESTART=1 test_consumer -count=1 -v -run '^TestIntegration$' "$remote_module"
 compose stop --timeout 5 store-1 store-2 store-3
 wait_status "$SEARCHLIGHT_TEST_URL/readyz" 503
 wait_status "$SEARCHLIGHT_TEST_URL/livez" 204

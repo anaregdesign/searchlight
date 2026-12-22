@@ -9,8 +9,16 @@ import (
 	"strings"
 	"time"
 
+	hitch "github.com/anaregdesign/hitch/sdk"
 	"github.com/anaregdesign/searchlight/sdks/go/direct"
 )
+
+func consumer(raw string) (string, error) {
+	if !hitch.ValidKeyspace(raw) {
+		return "", errors.New("invalid maintenance Consumer")
+	}
+	return raw, nil
+}
 
 func nonempty(raw string) (string, error) {
 	if strings.TrimSpace(raw) == "" {

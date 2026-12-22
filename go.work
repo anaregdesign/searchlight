@@ -11,4 +11,4 @@ replace github.com/anaregdesign/searchlight/pb v0.2.0 => ./pb
 
 replace github.com/anaregdesign/searchlight/sdks/go v0.4.0 => ./sdks/go
 
-replace github.com/anaregdesign/searchlight/sdks/go/direct v0.8.0 => ./sdks/go/direct
+replace github.com/anaregdesign/searchlight/sdks/go/direct v0.9.0 => ./sdks/go/direct

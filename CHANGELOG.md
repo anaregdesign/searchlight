@@ -1,5 +1,11 @@
 # Changes
 
+## Server and Direct SDK v0.9.0
+
+- Use Camp v0.4.0 and Hitch SDK v0.18.0 with Store and Gateway v0.23.1.
+- Maintenance uses one assigned Receiver across enabled Namespaces. Provision a single replay partition per participating Keyspace. Set a distinct `SEARCHLIGHT_MAINTENANCE_CONSUMER` on each managed replica.
+- Pass the Consumer to `direct.OpenMaintenance`. An empty string selects a random identity. Shared hosts join the pool, call `ReleaseAssignments(ctx)` and close maintenance. Remote API, manifest and application client versions are unchanged.
+
 ## Server and Direct SDK v0.8.0, Go client v0.4.0, Protobuf and Node.js SDK v0.2.0
 
 - Start with empty storage. Every registration and request needs a [Namespace](docs/specification.md#namespace). The `main` Namespace derives the Hitch Keyspace `searchlight.main`. Identify each index by its Namespace and local name. Use these client, wire and server versions together.

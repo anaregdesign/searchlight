@@ -141,6 +141,7 @@ jobs:
         uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f # v7.1.0
         with:
           context: .
+          build-args: GOWORK=off
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.image.outputs.tag }}
@@ -171,6 +172,7 @@ jobs:
       - name: Exercise the published image against Hitch
         env:
           SEARCHLIGHT_TEST_IMAGE: ${{ steps.check.outputs.pinned }}
+          SEARCHLIGHT_TEST_VERSION: ${{ steps.image.outputs.version }}
         run: |
           [[ "$SEARCHLIGHT_TEST_IMAGE" =~ @sha256:[0-9a-f]{64}$ ]]
           scripts/check-hitch.sh

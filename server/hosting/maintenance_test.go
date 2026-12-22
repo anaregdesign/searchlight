@@ -23,6 +23,15 @@ func TestMaintenanceConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	env["SEARCHLIGHT_MAINTENANCE_CONSUMER"] = "stable-1"
+	if _, e := LoadMaintenance(lookup); e != nil {
+		t.Fatal(e)
+	}
+	env["SEARCHLIGHT_MAINTENANCE_CONSUMER"] = "not a Consumer"
+	if _, e := LoadMaintenance(lookup); e == nil {
+		t.Fatal("invalid Consumer")
+	}
+	delete(env, "SEARCHLIGHT_MAINTENANCE_CONSUMER")
 	cfg.Keyspaces()[0] = "other"
 	if !slices.Equal(cfg.Keyspaces(), []string{"searchlight.app"}) {
 		t.Fatal("bad scopes")

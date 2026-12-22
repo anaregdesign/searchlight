@@ -70,6 +70,29 @@ The [external consumer](../scripts/testdata/hosting_test.go) exercises all five 
 | SL-EVT-02 | `startup`, `isolated`, `coalesced`, `bounded`, `recovery`, `after_pass` and `guarded` constrain wakeups, deadlines and acknowledgment | `TestLeanMaintenance`, `TestLeanStageDeadline`, `TestExpiryAndReplacement`, `TestNotifyIsolatedReconciliation` and `TestDeliveryCoalescesAndConfirmsOnlySuccess` exercise the worker, including duplicate events and conflicts | Monotonic process time, fair scheduling and eventual storage availability | Unbounded progress and permanent failures |
 | SL-EVT-03 | `startup` makes each initial pass due | `TestMaintenanceConfiguration`, `TestCloseJoinsWorker` and `TestHostedServer` cover settings, release order and independent clients on two Keyspaces. Live Direct and Gateway runs read the durable Group position after worker replacement | Operator provisions the same Topic on each Store | Full cluster restore and fleet rollout |
 
+### Assigned maintenance evidence
+
+[Issue #23](https://github.com/anaregdesign/searchlight/issues/23) · [Receiver contract](maintenance.md#assigned-maintenance) · [Model](../formal/Maintenance.lean)
+
+| ID | Proven | Tested | Assumed | Unverified |
+| --- | --- | --- | --- | --- |
+| SL-RECV-01 | `receiver_count` bounds aggregate slots | `TestReceiverIdle` checks idle operation and disabled notifications | Hitch delivers assignment changes | Transport memory |
+| SL-RECV-02 | `coverage` preserves distinct targets and `confirm_exact` requires all passes | `TestLeanReceiver` checks rejection and duplicate targets. `TestBlockedPass` covers active passes. | Hitch fences stale acknowledgments | Unbounded progress |
+| SL-RECV-03 | `gap_scope` separates recovery by Namespace and `guarded` bounds stage cleanup | `TestExpiryAndReplacement` and `TestReceiverShutdown` cover recovery and shutdown | The Host joins before release | Crash timing |
+
+The [live Receiver check](../scripts/check-receiver.sh) runs
+`TestLiveReceiver` against nine verified Store leaders. It combines one
+shared Camp Pool and a standalone replica in the test process. It checks
+startup backlog and assignment movement, opens and inspections across
+30 idle seconds, a Remote write under mTLS after idle, and eight other
+Namespaces settling while one pass is blocked. The reported goroutine
+count includes both replicas, the test server, clients and observers.
+Resource observations and elapsed time are samples. They imply no
+latency bound or limit on transport tasks. The disabled and single
+Namespace cases run separately in `TestReceiverIdle` and `TestStandaloneReceiverIdle`.
+`TestScopedMarkerPinsRoutingRevision` guards the final Apply against loss
+of the revision during index prefixing.
+
 ### Namespace evidence
 
 [Issue #20](https://github.com/anaregdesign/searchlight/issues/20) · [Namespace](specification.md#namespace) · [Lean model](../formal/Namespaces.lean) · [Go comparison](../sdks/go/direct/namespace_differential_test.go)
@@ -79,7 +102,7 @@ The [external consumer](../scripts/testdata/hosting_test.go) exercises all five 
 | SL-NS-01 | `exact`, `bounded`, `unique` constrain resolved names | `TestLeanNamespaces` checks valid and invalid names, including 52 and 53 bytes | ASCII names and a fixed product prefix | Cross product reservations by the host |
 | SL-NS-02 | `unique` separates resolved names only | `TestIntegration`, `TestDirectRemote` and cursor tests cover routing, authentication and stale requests | The application protects its credentials | End user policy |
 | SL-NS-03 | `fresh` bounds successful allocation and `isolated` separates distinct four-byte prefixes | `TestNamespaceIsolation`, `TestNamespaceRejectsSiblingScan`, `TestSharedCacheKeepsHeadsAuthoritative` cover sibling histories, range checks and cold and warm reads | Exclusive writes, ordered scans and guarded Apply | Refinement of the complete byte codec |
-| SL-NS-04 | `complete` and `retry` model a whole delivery and unchanged offset on failure | `TestLeanNamespaces`, `TestDeliveryCoalescesAndConfirmsOnlySuccess`, `TestExpiryAndReplacement`, `TestHostOwnsPoolShutdown` and the live hosting fixture cover retries and worker replacement. `TestNamespaceRotation` exercises 24 Namespaces with one worker, one stream and one control slot | Hitch enforces the assignment lease and durable Group progress | Liveness with permanent failures |
+| SL-NS-04 | `complete` and `retry` model a whole delivery and unchanged offset on failure | `TestLeanNamespaces`, `TestDeliveryCoalescesAndConfirmsOnlySuccess`, `TestExpiryAndReplacement`, `TestHostOwnsPoolShutdown` and the live hosting fixture cover retries and worker replacement. `TestReceiverIdle` exercises 24 Namespaces with one Receiver and one Worker | Hitch enforces the assignment lease and durable Group progress | Liveness with permanent failures |
 | SL-NS-05 | `fresh` applies to successful allocations | `TestConcurrentNamespaceInitialization`, `TestNamespaceUnknownCommitAndForeignRecords`, `TestNamespaceIsolation` and live rebuilds check retries, tombstones and restart | Operators fence writers and maintenance during rebuild | Distributed recovery under arbitrary faults |
 | SL-NS-06 | The model covers the properties above | After `lake build` in formal, run `scripts/check-namespaces.sh` for 40 traces and `scripts/check-hitch.sh` for Direct and Gateway. Use [benchmarks](benchmarks.md) for latency and throughput | Fixed resource limits and reproducible inputs | A universal latency threshold and a proof of Go implementation correctness |
 

@@ -28,16 +28,17 @@ type Hitch struct {
 // Config captures one command's settings. A worker without a listener does not
 // need a TLS identity for serving metrics.
 type Config struct {
-	Command        string
-	Hitch          Hitch
-	Indexes        []direct.Index
-	RebuildSource  direct.Index
-	MaintainOnce   bool
-	Address        string
-	TLS            TLSFiles
-	MetricsReaders []string
-	CursorKeyFile  string
-	Limits         direct.Limits
+	Command             string
+	Hitch               Hitch
+	Indexes             []direct.Index
+	RebuildSource       direct.Index
+	MaintainOnce        bool
+	MaintenanceConsumer string
+	Address             string
+	TLS                 TLSFiles
+	MetricsReaders      []string
+	CursorKeyFile       string
+	Limits              direct.Limits
 }
 
 // LoadListener reads only the standalone Searchlight listener settings.
@@ -63,6 +64,7 @@ func Load(command string, lookup Lookup) (Config, error) {
 			WorkingBytes: read(env, workingBytes), Timeout: read(env, rpcTimeout),
 		}
 	case Maintain:
+		c.MaintenanceConsumer = read(env, maintenanceConsumer)
 		c.MaintainOnce = read(env, maintainOnce)
 		if !c.MaintainOnce {
 			c.Address = read(env, metricsAddr)
@@ -111,6 +113,7 @@ func LoadMaintenance(lookup Lookup) (MaintenanceConfig, error) {
 	env := &environment{lookup: lookup}
 	var c Config
 	c.loadStorage(env)
+	c.MaintenanceConsumer = read(env, maintenanceConsumer)
 	if env.err != nil {
 		return MaintenanceConfig{}, env.err
 	}
@@ -118,7 +121,7 @@ func LoadMaintenance(lookup Lookup) (MaintenanceConfig, error) {
 }
 
 func ForMaintenance(c Config) MaintenanceConfig {
-	return MaintenanceConfig{storage: Config{Indexes: c.Indexes, Hitch: c.Hitch, MetricsReaders: c.MetricsReaders}}
+	return MaintenanceConfig{storage: Config{MaintenanceConsumer: c.MaintenanceConsumer, Indexes: c.Indexes, Hitch: c.Hitch, MetricsReaders: c.MetricsReaders}}
 }
 
 func Storage(c MaintenanceConfig) Config { return c.storage }

@@ -47,7 +47,7 @@ func OpenMaintenance(ctx context.Context, cfg MaintenanceConfig) (*Maintenance, 
 	if err != nil {
 		return nil, err
 	}
-	w, err := direct.OpenMaintenance(ctx, client, settings.Indexes, settings.MetricsReaders)
+	w, err := direct.OpenMaintenance(ctx, client, settings.Indexes, settings.MetricsReaders, settings.MaintenanceConsumer)
 	if err != nil {
 		client.Close()
 		return nil, err
@@ -94,6 +94,21 @@ func (m *Maintenance) RegisterWorkers(pool *workerpool.Pool) error {
 	}
 	m.pool = pool
 	return m.worker.RegisterWorkers(pool, func(error) { log.Print("maintenance interrupted, retrying") })
+}
+
+// ReleaseAssignments is called after the shared pool has joined, before Close.
+func (m *Maintenance) ReleaseAssignments(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.pool == nil {
+		return errors.New("no shared maintenance pool")
+	}
+	select {
+	case <-m.pool.Done():
+		return m.worker.ReleaseAssignments(ctx)
+	default:
+		return errors.New("maintenance is still active")
+	}
 }
 
 // Once visits each registered index, stopping on the first error.
