@@ -60,9 +60,14 @@ The [service specification](docs/specification.md) covers multilingual matching,
 
 ## Migration
 
+For the Server upgrade from v0.9.0 to v0.10.0 keep existing indexes. Set
+`SEARCHLIGHT_HEALTH_ADDR` on each process that needs probes and use a
+different port for maintenance metrics. Change the probe target and the
+Server image together. The storage format and SDK versions are unchanged.
+
 **During v0, even patch releases can change the API or storage format.** Check the [release notes](CHANGELOG.md) and use fresh dedicated Keyspaces with Hitch v0.23.1 for a new deployment.
 
-Start with one empty Keyspace per Namespace. The examples use `main`, which selects `searchlight.main`. Calls require an explicit Namespace and index. Use the versions listed below together.
+For a new deployment start with one empty Keyspace per Namespace. The examples use `main`, which selects `searchlight.main`. Calls require an explicit Namespace and index. Use the versions listed below together.
 
 ## Product guide
 

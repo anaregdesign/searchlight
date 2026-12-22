@@ -125,7 +125,7 @@ var (
 	})
 	metricsAddr = declare(variable[string]{
 		name: "SEARCHLIGHT_METRICS_LISTEN_ADDR", meaning: "Worker HTTPS metrics address. Omit to disable this listener",
-		format: "host:port", example: "127.0.0.1:8081",
+		format: "host:port", example: "127.0.0.1:9101",
 		scope: "continuous searchlight-maintain", rule: optional, parse: address,
 	})
 	rebuildSource = declare(variable[direct.Index]{

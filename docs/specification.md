@@ -42,7 +42,12 @@ claims, executable tests, assumptions and remaining limits.
 
 ## Migration
 
-Provision an empty Keyspace per Namespace and use this release’s client,
+For the Server upgrade from v0.9.0 to v0.10.0 keep existing indexes. Set
+`SEARCHLIGHT_HEALTH_ADDR` on each process that needs probes and use a
+different port for maintenance metrics. Change the probe target and the
+Server image together. The storage format and SDK versions are unchanged.
+
+For a new deployment provision an empty Keyspace per Namespace and use this release’s client,
 worker and Server contracts together. [Configuration](configuration.md)
 lists the required settings. See the [runbook](runbook.md) for initialization.
 
