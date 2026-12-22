@@ -1,7 +1,9 @@
 package direct
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"net/http"
 	"slices"
@@ -19,15 +21,25 @@ import (
 
 // Maintenance is a separate role. It needs neither a cursor key nor a listener.
 type Maintenance struct {
-	bindings map[string]api.Binding
-	metrics  *api.MaintenanceMetrics
-	feeds    map[string]*subscription
-	active   atomic.Bool
+	bindings           map[string]api.Binding
+	metrics            *api.MaintenanceMetrics
+	feeds              map[string]*subscription
+	active             atomic.Bool
+	pool               atomic.Pointer[workerpool.Pool]
+	client             *hitch.Client
+	listen             func(context.Context, *dispatcher) error
+	opens, inspections atomic.Uint64
 }
 
 // OpenMaintenance borrows the caller's Hitch client. The caller must cancel
 // RunWorkers and wait for it to return before closing that client.
-func OpenMaintenance(ctx context.Context, client *hitch.Client, indexes []Index, metricsReaders []string) (*Maintenance, error) {
+func OpenMaintenance(ctx context.Context, client *hitch.Client, indexes []Index, metricsReaders []string, consumer string) (*Maintenance, error) {
+	if consumer == "" {
+		consumer = "searchlight-" + rand.Text()
+	}
+	if !hitch.ValidKeyspace(consumer) {
+		return nil, errors.New("invalid maintenance Consumer")
+	}
 	if !validGrants(metricsReaders) {
 		return nil, errors.New("invalid metrics grant")
 	}
@@ -35,21 +47,28 @@ func OpenMaintenance(ctx context.Context, client *hitch.Client, indexes []Index,
 	if err != nil {
 		return nil, err
 	}
-	m := &Maintenance{bindings: b, metrics: api.NewMaintenanceMetrics(b, slices.Clone(metricsReaders)), feeds: make(map[string]*subscription)}
+	m := &Maintenance{client: client, bindings: b, metrics: api.NewMaintenanceMetrics(b, slices.Clone(metricsReaders)), feeds: make(map[string]*subscription)}
+	m.listen = m.watch
 	for _, reg := range indexes {
 		if !reg.MaintenanceEvents {
 			continue
 		}
+		db := b[reg.qualified()].Backend.(*store.Store)
+		revision, incarnation := db.Replay()
 		feed := m.feeds[reg.Namespace]
 		if feed == nil {
 			space, err := client.Keyspace(index.Keyspace(reg.Namespace))
 			if err != nil {
 				return nil, err
 			}
-			feed = newSubscription(space)
+			feed = &subscription{space: space, targets: make(map[uint32]markerTarget),
+				position: hitch.AssignmentPosition{Keyspace: space.Name(), Subscription: hitch.Subscription{
+					TopicID: store.MaintenanceTopic, Group: store.MaintenanceGroup, Consumer: consumer, MaxInFlight: 1,
+					WaitForAssignment: true, RoutingRevision: revision, ClusterIncarnation: incarnation}}}
 			m.feeds[reg.Namespace] = feed
+		} else if pin := feed.position.Subscription; pin.RoutingRevision != revision || !bytes.Equal(pin.ClusterIncarnation, incarnation) {
+			return nil, errMarker
 		}
-		db := b[reg.qualified()].Backend.(*store.Store)
 		feed.targets[db.Handle()] = markerTarget{reg.qualified(), db.ValidateMarker}
 	}
 	return m, nil
@@ -102,7 +121,8 @@ func (p plan) ready(now time.Time) bool { return !now.Before(p.due) }
 type work struct {
 	mu sync.Mutex
 	plan
-	events bool
+	events  bool
+	pending atomic.Pointer[batch]
 }
 
 func (w *work) pass(ctx context.Context, run func(context.Context) error) (plan, error) {
@@ -136,6 +156,7 @@ func (m *Maintenance) register(pool *workerpool.Pool, onRetry func(error)) error
 	if pool == nil {
 		return errors.New("missing worker pool")
 	}
+	m.pool.Store(pool)
 	var reporting sync.Mutex
 	report := func(err error) {
 		if onRetry != nil && err != nil && !errors.Is(err, errPass) && !errors.Is(err, context.Canceled) {
@@ -153,9 +174,7 @@ func (m *Maintenance) register(pool *workerpool.Pool, onRetry func(error)) error
 			jobs[target.name].events = true
 		}
 	}
-	pass := func(ctx context.Context, name string) (plan, error) {
-		return jobs[name].pass(ctx, func(c context.Context) error { return m.run(c, name) })
-	}
+	dispatch := &dispatcher{jobs: jobs, pool: pool, report: report}
 	for name := range m.bindings {
 		ns, local, _ := strings.Cut(name, ".")
 		err := pool.Register(workerpool.Task{
@@ -164,7 +183,12 @@ func (m *Maintenance) register(pool *workerpool.Pool, onRetry func(error)) error
 			Step: func(ctx context.Context) workerpool.Result {
 				attempt, cancel := context.WithTimeout(ctx, 30*time.Second)
 				defer cancel()
-				p, err := pass(attempt, name)
+				// Only a pass that starts after dispatch may confirm this range.
+				pending := jobs[name].pending.Swap(nil)
+				p, err := jobs[name].pass(attempt, func(c context.Context) error { return m.run(c, name) })
+				if pending != nil {
+					report(pending.finish(err == nil && ctx.Err() == nil))
+				}
 				if errors.Is(err, index.ErrCorrupt) {
 					return workerpool.Result{Err: err}
 				}
@@ -176,55 +200,40 @@ func (m *Maintenance) register(pool *workerpool.Pool, onRetry func(error)) error
 			return err
 		}
 	}
-	for ns, feed := range m.feeds {
-		err := pool.Register(workerpool.Task{
-			ID: "searchlight/stream/" + ns, Path: []string{ns, "searchlight", "stream"},
-			Cost: workerpool.Cost{Streams: 1, Controls: 1, Bytes: maintenanceBytes},
-			Step: func(ctx context.Context) workerpool.Result {
-				check, cancel := context.WithTimeout(ctx, 5*time.Second)
-				d, ack, err := feed.receive(check)
-				cancel()
-				if err != nil {
-					if ctx.Err() != nil {
-						return workerpool.Result{}
-					}
-					report(err)
-					for _, target := range feed.targets {
-						_ = pool.Wake("searchlight/index/" + target.name)
-					}
-					feed.retry = min(8*time.Second, max(time.Second, 2*feed.retry))
-					return workerpool.Result{More: true, RetryAt: time.Now().Add(feed.retry)}
-				}
-				feed.retry = 0
-				if d == nil || len(d.Events) == 0 {
-					return workerpool.Result{Next: time.Now().Add(100 * time.Millisecond)}
-				}
-				// The lease may have started on an earlier attempt. Hitch
-				// always fences stale tokens, even after successful work.
-				delivery, stop := context.WithTimeout(ctx, 24*time.Second)
-				defer stop()
-				return workerpool.WithWorker(delivery, func(c context.Context) workerpool.Result {
-					err := feed.consume(c, d, func(name string) error { _, e := pass(c, name); return e }, ack)
-					if errors.Is(err, index.ErrCorrupt) {
-						return workerpool.Result{Err: err}
-					}
-					if err != nil {
-						report(err)
-						wait := time.Second
-						if errors.Is(err, errPass) {
-							wait = 250 * time.Millisecond
-						}
-						return workerpool.Result{More: true, RetryAt: time.Now().Add(wait)}
-					}
-					return workerpool.Result{More: true}
-				})
-			},
-		})
-		if err != nil {
-			return err
-		}
+	if len(m.feeds) == 0 {
+		return nil
 	}
-	return nil
+	var retry time.Duration
+	return pool.Register(workerpool.Task{
+		ID: "searchlight/receiver", Path: []string{"searchlight", "maintenance", "receiver"},
+		Cost: workerpool.Cost{Receivers: 1, Bytes: receiverBytes},
+		Step: func(ctx context.Context) workerpool.Result {
+			reader, stop := context.WithCancel(ctx)
+			joined := make(chan struct{})
+			go func() {
+				defer close(joined)
+				select {
+				case <-pool.Quiescing():
+					stop()
+				case <-reader.Done():
+				}
+			}()
+			dispatch.recovered = false
+			err := m.listen(reader, dispatch)
+			if dispatch.recovered {
+				retry = 0
+			}
+			stopped := reader.Err() != nil
+			stop()
+			<-joined
+			if stopped {
+				return workerpool.Result{}
+			}
+			report(err)
+			retry = min(8*time.Second, max(time.Second, retry*2))
+			return workerpool.Result{More: true, RetryAt: time.Now().Add(retry)}
+		},
+	})
 }
 
 // RunWorkers owns a single pool for a standalone process.
@@ -240,7 +249,13 @@ func (m *Maintenance) RunWorkers(ctx context.Context, onRetry func(error)) error
 	if err = m.register(pool, onRetry); err != nil {
 		return err
 	}
-	if err = pool.Run(ctx); err != nil {
+	err = pool.Run(ctx)
+	cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
+	if release := m.ReleaseAssignments(cleanup); release != nil {
+		return errors.Join(err, release)
+	}
+	if err != nil {
 		return err
 	}
 	return ctx.Err()

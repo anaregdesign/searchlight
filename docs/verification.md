@@ -80,6 +80,19 @@ The [external consumer](../scripts/testdata/hosting_test.go) exercises all five 
 | SL-RECV-02 | `coverage` preserves distinct targets and `confirm_exact` requires all passes | `TestLeanReceiver` checks rejection and duplicate targets. `TestBlockedPass` covers active passes. | Hitch fences stale acknowledgments | Unbounded progress |
 | SL-RECV-03 | `gap_scope` separates recovery by Namespace and `guarded` bounds stage cleanup | `TestExpiryAndReplacement` and `TestReceiverShutdown` cover recovery and shutdown | The Host joins before release | Crash timing |
 
+The [live Receiver check](../scripts/check-receiver.sh) runs
+`TestLiveReceiver` against nine verified Store leaders. It combines one
+shared Camp Pool and a standalone replica in the test process. It checks
+startup backlog and assignment movement, opens and inspections across
+30 idle seconds, a Remote write under mTLS after idle, and eight other
+Namespaces settling while one pass is blocked. The reported goroutine
+count includes both replicas, the test server, clients and observers.
+Resource observations and elapsed time are samples. They imply no
+latency bound or limit on transport tasks. The disabled and single
+Namespace cases run separately in `TestReceiverIdle` and `TestStandaloneReceiverIdle`.
+`TestScopedMarkerPinsRoutingRevision` guards the final Apply against loss
+of the revision during index prefixing.
+
 ### Namespace evidence
 
 [Issue #20](https://github.com/anaregdesign/searchlight/issues/20) · [Namespace](specification.md#namespace) · [Lean model](../formal/Namespaces.lean) · [Go comparison](../sdks/go/direct/namespace_differential_test.go)

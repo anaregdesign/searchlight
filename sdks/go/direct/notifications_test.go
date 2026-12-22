@@ -21,12 +21,22 @@ import (
 type eventProbe struct {
 	index.Backend
 	calls atomic.Int32
+	block <-chan struct{}
 }
 
-func (p *eventProbe) Maintain(context.Context) error { p.calls.Add(1); return nil }
+func (p *eventProbe) Maintain(ctx context.Context) error {
+	if p.calls.Add(1) == 1 && p.block != nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-p.block:
+		}
+	}
+	return nil
+}
 
 func delivery(trace string) *hitch.Delivery {
-	d := &hitch.Delivery{NextOffset: 5, AckToken: []byte("range")}
+	d := &hitch.Delivery{NextOffset: 5, EndOffset: 5 + uint64(len(trace)), AckToken: []byte("range")}
 	for i, ch := range trace {
 		handle := byte(1)
 		if ch == 'b' {
@@ -44,177 +54,283 @@ func testFeed() *subscription {
 
 func TestDeliveryCoalescesAndConfirmsOnlySuccess(t *testing.T) {
 	for _, tc := range []struct {
-		trace, fail string
-		want        []string
-		ack         bool
+		trace string
+		names []string
+		fail  string
+		ack   bool
 	}{
-		{"aba", "", []string{"main.a", "main.b"}, true},
-		{"aba", "main.b", []string{"main.a", "main.b"}, false},
-		{"a!", "", nil, false}, {"", "", nil, false},
+		{"aba", []string{"main.a", "main.b"}, "", true},
+		{"aba", []string{"main.a", "main.b"}, "main.b", false},
+		{"a!", nil, "", false}, {"", nil, "", false},
 	} {
-		var names []string
-		acked := false
-		err := testFeed().consume(t.Context(), delivery(tc.trace), func(name string) error {
-			names = append(names, name)
-			if name == tc.fail {
-				return index.ErrAborted
-			}
-			return nil
-		}, func(_ context.Context, token []byte) error {
-			if string(token) != "range" || acked {
+		acked, released := 0, 0
+		b, names, err := testFeed().prepare(t.Context(), delivery(tc.trace), func(_ context.Context, token []byte) error {
+			if string(token) != "range" {
 				t.Fatal("wrong token")
 			}
-			acked = true
+			acked++
 			return hitch.ErrUnknownCommit
-		})
-		if !slices.Equal(tc.want, names) || acked != tc.ack || acked && !errors.Is(err, hitch.ErrUnknownCommit) {
-			t.Fatal(tc, names, acked, err)
+		}, func() { released++ })
+		if !slices.Equal(names, tc.names) || (err != nil) != (tc.names == nil) {
+			t.Fatal(tc, names, err)
+		}
+		for _, name := range names {
+			if acked != 0 {
+				t.Fatal("premature ack")
+			}
+			err = b.finish(name != tc.fail)
+		}
+		if (acked == 1) != tc.ack || tc.ack && !errors.Is(err, hitch.ErrUnknownCommit) || b != nil && released != 1 {
+			t.Fatal(tc, acked, released, err)
+		}
+	}
+	for _, mut := range []func(*hitch.Delivery){
+		func(d *hitch.Delivery) { d.AckToken = nil }, func(d *hitch.Delivery) { d.OffsetExpired = true },
+		func(d *hitch.Delivery) { d.Events[1] = nil }, func(d *hitch.Delivery) { d.Events[1].Publication = nil },
+		func(d *hitch.Delivery) { d.Events[1].Publication.TopicId = "wrong" },
+		func(d *hitch.Delivery) { d.Events[1].Offset++ },
+		func(d *hitch.Delivery) { d.Events[1].Publication.RoutingRevision++ },
+		func(d *hitch.Delivery) { d.EndOffset-- },
+		func(d *hitch.Delivery) { d.OldestOffset = d.NextOffset + 1 },
+		func(d *hitch.Delivery) {
+			d.NextOffset = ^uint64(0)
+			d.Events[0].Offset = d.NextOffset
+			d.Events[1].Offset = 0
+		},
+	} {
+		d := delivery("aa")
+		mut(d)
+		if _, names, e := testFeed().prepare(t.Context(), d, nil, nil); !errors.Is(e, errMarker) || len(names) > 0 {
+			t.Fatal("malformed range accepted")
 		}
 	}
 }
 
-func TestNotifyIsolatedReconciliation(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		a, b := &eventProbe{}, &eventProbe{}
-		bindings := map[string]api.Binding{"main.a": {Backend: a}, "main.b": {Backend: b}}
-		feed := testFeed()
-		var attempts, acks atomic.Int32
-		feed.receive = func(ctx context.Context) (*hitch.Delivery, func(context.Context, []byte) error, error) {
-			if attempts.Add(1) > 1 {
-				<-ctx.Done()
-				return nil, nil, ctx.Err()
-			}
-			select {
-			case <-ctx.Done():
-				return nil, nil, ctx.Err()
-			case <-time.After(300 * time.Millisecond):
-			}
-			return delivery("aa"), func(context.Context, []byte) error { acks.Add(1); return nil }, nil
-		}
-		m := &Maintenance{bindings: bindings, metrics: api.NewMaintenanceMetrics(bindings, nil), feeds: map[string]*subscription{"main": feed}}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		pool, err := workerpool.New(workerpool.Limits{Workers: 1, Streams: 1, Controls: 1, Queue: 1, Registrations: 8, Bytes: 64 << 20})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = m.RegisterWorkers(pool, nil); err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan error, 1)
-		go func() { done <- pool.Run(ctx) }()
-		time.Sleep(500 * time.Millisecond)
-		synctest.Wait()
-		if a.calls.Load() != 2 || b.calls.Load() != 1 || acks.Load() != 1 {
-			t.Fatal(a.calls.Load(), b.calls.Load(), acks.Load())
-		}
-		cancel()
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
-	})
+func receiver(n int) *Maintenance {
+	b := map[string]api.Binding{}
+	feeds := map[string]*subscription{}
+	for i := range n {
+		ns := fmt.Sprintf("t%d", i)
+		name := ns + ".a"
+		b[name] = api.Binding{Backend: &eventProbe{}}
+		feeds[ns] = &subscription{targets: map[uint32]markerTarget{1: {name, func([]byte, []byte) bool { return true }}}}
+	}
+	if n == 0 {
+		b["plain.a"] = api.Binding{Backend: &eventProbe{}}
+	}
+	return &Maintenance{bindings: b, metrics: api.NewMaintenanceMetrics(b, nil), feeds: feeds}
 }
 
-func TestExpiryAndReplacement(t *testing.T) {
+func startPool(t *testing.T, m *Maintenance) *workerpool.Pool {
+	t.Helper()
+	p, err := workerpool.New(workerpool.Limits{Receivers: 1, Workers: 2, Streams: 1, Controls: 1, Queue: 1, Registrations: len(m.bindings) + 1, Bytes: 40 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = m.RegisterWorkers(p, nil); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		if e := p.Run(t.Context()); e != nil {
+			t.Error(e)
+		}
+	}()
+	<-p.Started()
+	synctest.Wait()
+	return p
+}
+
+func TestReceiverIdle(t *testing.T) {
+	for _, n := range []int{0, 1, 24, 256} {
+		synctest.Test(t, func(t *testing.T) {
+			m := receiver(n)
+			var opens atomic.Int32
+			m.listen = func(ctx context.Context, d *dispatcher) error { opens.Add(1); <-ctx.Done(); return ctx.Err() }
+			p := startPool(t, m)
+			if !errors.Is(m.ReleaseAssignments(t.Context()), errActive) {
+				t.Fatal("release while active")
+			}
+			time.Sleep(30*time.Second + time.Millisecond)
+			synctest.Wait()
+			want := min(n, 1)
+			st := p.Stats()
+			if st.Used != (workerpool.Cost{Receivers: want, Bytes: int64(want) * receiverBytes}) || st.Registered != len(m.bindings)+want || int(opens.Load()) != want {
+				t.Fatal(n, st, opens.Load())
+			}
+			for name, b := range m.bindings {
+				calls := b.Backend.(*eventProbe).calls.Load()
+				if n > 0 && calls != 2 || n == 0 && calls != 31 {
+					t.Fatal(name, calls)
+				}
+			}
+			p.Quiesce()
+			<-p.Done()
+			if p.Stats().Used != (workerpool.Cost{}) {
+				t.Fatal("leaked reservations")
+			}
+		})
+	}
+}
+
+func TestBlockedPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, b := &eventProbe{}, &eventProbe{}
+		gate := make(chan struct{})
+		a.block = gate
 		bindings := map[string]api.Binding{"main.a": {Backend: a}, "main.b": {Backend: b}}
-		feed := testFeed()
-		var attempts atomic.Int32
-		feed.receive = func(ctx context.Context) (*hitch.Delivery, func(context.Context, []byte) error, error) {
-			if attempts.Add(1) == 1 {
-				time.Sleep(300 * time.Millisecond)
-				return nil, nil, hitch.ErrOffsetExpired
+		f := testFeed()
+		m := &Maintenance{bindings: bindings, metrics: api.NewMaintenanceMetrics(bindings, nil), feeds: map[string]*subscription{"main": f}}
+		var ack atomic.Int32
+		m.listen = func(ctx context.Context, d *dispatcher) error {
+			time.Sleep(300 * time.Millisecond)
+			if err := d.dispatch(ctx, f, &hitch.MemberDelivery{Delivery: delivery("aba")}, func(context.Context, []byte) error { ack.Add(1); return nil }); err != nil {
+				t.Error(err)
 			}
-			return delivery("ab"), func(ctx context.Context, token []byte) error { return nil }, nil
+			<-ctx.Done()
+			return ctx.Err()
 		}
-		m := &Maintenance{bindings: bindings, metrics: api.NewMaintenanceMetrics(bindings, nil), feeds: map[string]*subscription{"main": feed}}
-		var expired atomic.Bool
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		done := make(chan error, 1)
-		go func() {
-			done <- m.RunWorkers(ctx, func(e error) {
-				if errors.Is(e, hitch.ErrOffsetExpired) {
-					expired.Store(true)
-				}
-			})
-		}()
+		p := startPool(t, m)
 		time.Sleep(time.Second)
 		synctest.Wait()
-		if !expired.Load() || a.calls.Load() != 2 || b.calls.Load() != 2 || attempts.Load() != 1 {
-			t.Fatal(expired.Load(), a.calls.Load(), b.calls.Load(), attempts.Load())
+		if b.calls.Load() != 2 || a.calls.Load() != 1 || ack.Load() != 0 {
+			t.Fatal("blocked unrelated work or confirmed early")
 		}
-		time.Sleep(400 * time.Millisecond)
+		close(gate)
 		synctest.Wait()
-		if a.calls.Load() != 3 || b.calls.Load() != 3 {
-			t.Fatal(a.calls.Load(), b.calls.Load())
+		if ack.Load() != 0 {
+			t.Fatal("earlier pass confirmed delivery")
+		}
+		time.Sleep(300 * time.Millisecond)
+		synctest.Wait()
+		if a.calls.Load() != 2 || ack.Load() != 1 {
+			t.Fatal("omitted repeated target", a.calls.Load(), ack.Load())
+		}
+		p.Quiesce()
+		<-p.Done()
+	})
+}
+
+func TestNotifyIsolatedReconciliation(t *testing.T) { checkWake(t, false) }
+func TestExpiryAndReplacement(t *testing.T)         { checkWake(t, true) }
+func checkWake(t *testing.T, gap bool) {
+	synctest.Test(t, func(t *testing.T) {
+		m := receiver(2)
+		var ack atomic.Int32
+		m.listen = func(ctx context.Context, d *dispatcher) error {
+			time.Sleep(300 * time.Millisecond)
+			if gap {
+				d.expired(m.feeds["t0"])
+				time.Sleep(300 * time.Millisecond)
+			}
+			old, cancel := context.WithCancel(ctx)
+			cancel()
+			for _, session := range []context.Context{old, ctx} {
+				if e := d.dispatch(session, m.feeds["t0"], &hitch.MemberDelivery{Delivery: delivery("aa")}, func(context.Context, []byte) error { ack.Add(1); return nil }); e != nil {
+					t.Error(e)
+				}
+				time.Sleep(300 * time.Millisecond)
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		p := startPool(t, m)
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		want := int32(3)
+		if gap {
+			want++
+		}
+		if a, b := m.bindings["t0.a"].Backend.(*eventProbe), m.bindings["t1.a"].Backend.(*eventProbe); a.calls.Load() != want || b.calls.Load() != 1 || ack.Load() != 1 {
+			t.Fatal(a.calls.Load(), b.calls.Load(), ack.Load())
+		}
+		p.Quiesce()
+		<-p.Done()
+	})
+}
+
+func TestReceiverShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := receiver(1)
+		var attempts atomic.Int32
+		joined := make(chan struct{})
+		m.listen = func(ctx context.Context, d *dispatcher) error {
+			if attempts.Add(1) == 1 {
+				return hitch.ErrUnknownCommit
+			}
+			<-ctx.Done()
+			close(joined)
+			return ctx.Err()
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- m.RunWorkers(ctx, nil) }()
+		time.Sleep(time.Second + time.Millisecond)
+		synctest.Wait()
+		if attempts.Load() != 2 {
+			t.Fatal("no retry")
 		}
 		cancel()
-		if err := <-done; !errors.Is(err, context.Canceled) {
+		if err := <-done; err != context.Canceled {
 			t.Fatal(err)
+		}
+		select {
+		case <-joined:
+		default:
+			t.Fatal("reader not joined")
 		}
 	})
 }
 
-func TestNamespaceRotation(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const n = 24
-		bindings := map[string]api.Binding{}
-		feeds := map[string]*subscription{}
-		var checks [n]atomic.Int32
-		var acks [n]atomic.Int32
-		var probes [n]eventProbe
-		pool, err := workerpool.New(workerpool.Limits{Workers: 1, Streams: 1, Controls: 1, Queue: 1, Registrations: n * 2, Bytes: 32 << 20})
-		if err != nil {
-			t.Fatal(err)
+func TestReleaseFencing(t *testing.T) {
+	epoch := uint64(3)
+	pin := hitch.Subscription{ClusterIncarnation: []byte("cluster"), Generation: 42, RoutingRevision: 10, Consumer: "one", ExpectedAssignmentEpoch: &epoch}
+	state := func() *hitch.ClusterInspectResponse {
+		return &hitch.ClusterInspectResponse{Incarnation: []byte("cluster"), Generation: 42, RoutingRevision: 10, Epoch: 3, Owner: "one"}
+	}
+	if !owns(pin, state()) {
+		t.Fatal("owner missing")
+	}
+	for _, change := range []func(*hitch.ClusterInspectResponse){
+		func(s *hitch.ClusterInspectResponse) { s.Epoch++ },
+		func(s *hitch.ClusterInspectResponse) { s.Generation++ },
+		func(s *hitch.ClusterInspectResponse) { s.RoutingRevision++ },
+		func(s *hitch.ClusterInspectResponse) { s.Incarnation = nil },
+		func(s *hitch.ClusterInspectResponse) { s.Owner = "two" },
+	} {
+		other := state()
+		change(other)
+		if owns(pin, other) {
+			t.Fatal("attempted stale release")
 		}
-		for i := range n {
-			ns := fmt.Sprintf("tenant%d", i)
-			name := ns + ".a"
-			bindings[name] = api.Binding{Backend: &probes[i]}
-			feeds[ns] = &subscription{targets: map[uint32]markerTarget{1: {name, func([]byte, []byte) bool { return true }}}, receive: func(ctx context.Context) (*hitch.Delivery, func(context.Context, []byte) error, error) {
-				turn := checks[i].Add(1)
-				// Rotate blocked, idle and active streams under one slot.
-				if i%3 == 0 {
-					<-ctx.Done()
-					return nil, nil, ctx.Err()
-				}
-				time.Sleep(350 * time.Millisecond)
-				if i%3 == 1 || turn > 1 {
-					return nil, nil, nil
-				}
-				return delivery("aa"), func(context.Context, []byte) error { acks[i].Add(1); return nil }, nil
-			}}
-		}
-		m := &Maintenance{bindings: bindings, metrics: api.NewMaintenanceMetrics(bindings, nil), feeds: feeds}
-		if err = m.RegisterWorkers(pool, nil); err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		done := make(chan error, 1)
-		go func() { done <- pool.Run(ctx) }()
-		<-pool.Started()
-		for range 120 {
-			time.Sleep(time.Second)
-			s := pool.Stats()
-			if s.Used.Streams > 1 || s.Used.Workers > 1 || s.Used.Controls > 1 || s.Used.Bytes > 32<<20 || s.Running > 2 || s.Registered != n*2 {
-				t.Fatal("budget", s)
+	}
+}
+
+func TestStandaloneReceiverIdle(t *testing.T) {
+	for _, n := range []int{0, 1, 24, 256} {
+		synctest.Test(t, func(t *testing.T) {
+			m := receiver(n)
+			var opens atomic.Int32
+			m.listen = func(ctx context.Context, d *dispatcher) error { opens.Add(1); <-ctx.Done(); return ctx.Err() }
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- m.RunWorkers(ctx, nil) }()
+			synctest.Wait()
+			p := m.pool.Load()
+			if p == nil {
+				t.Fatal("missing standalone pool")
 			}
-		}
-		synctest.Wait()
-		for i := range n {
-			if checks[i].Load() == 0 || probes[i].calls.Load() < 2 || i%3 == 2 && acks[i].Load() != 1 {
-				t.Errorf("target %d: checks=%d passes=%d acks=%d", i, checks[i].Load(), probes[i].calls.Load(), acks[i].Load())
+			time.Sleep(30*time.Second + time.Millisecond)
+			synctest.Wait()
+			used := p.Stats().Used
+			want := min(n, 1)
+			if used != (workerpool.Cost{Receivers: want, Bytes: int64(want) * receiverBytes}) || int(opens.Load()) != want {
+				t.Fatal(n, used, opens.Load())
 			}
-		}
-		cancel()
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
-		if got := pool.Stats().Used; got != (workerpool.Cost{}) {
-			t.Fatal(got)
-		}
-	})
+			cancel()
+			if err := <-done; !errors.Is(err, context.Canceled) || p.Stats().Used != (workerpool.Cost{}) {
+				t.Fatal("standalone join", n, err, p.Stats().Used)
+			}
+		})
+	}
 }

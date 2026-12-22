@@ -31,6 +31,7 @@ type Store struct {
 	reg         registration
 	cfg         index.Config
 	notify      bool
+	topic       *sdk.TopicMetadata
 	kv          keyspace
 	calls       chan struct{}
 	maintaining atomic.Bool
@@ -95,7 +96,37 @@ func Open(ctx context.Context, space *sdk.Keyspace, cfg index.Config, initialize
 	if space == nil || space.Name() == "" {
 		return nil, index.ErrInvalid
 	}
-	return registered(ctx, space, cfg, initialize, notify, nil)
+	var topic *sdk.TopicMetadata
+	if notify {
+		var err error
+		topic, err = space.TopicMetadata(ctx, MaintenanceTopic)
+		if err != nil {
+			return nil, err
+		}
+		if !validReplay(topic, space.Name()) {
+			return nil, index.ErrInvalid
+		}
+	}
+	db, err := registered(ctx, space, cfg, initialize, notify, nil)
+	if err == nil {
+		db.topic = topic
+	}
+	return db, err
+}
+
+func validReplay(t *sdk.TopicMetadata, name string) bool {
+	return t != nil && t.Keyspace == name && t.TopicID == MaintenanceTopic && t.Revision > 0 && len(t.Incarnation) > 0 &&
+		t.Partitions == 1 && len(t.Publishers) > 0 && len(t.Groups[MaintenanceGroup]) > 0 && t.RetentionMillis > 0 && t.RetentionBytes > 0 &&
+		!t.RetainUntilAck && !slices.Contains(t.ProtectedGroups, MaintenanceGroup) && t.ChangeRange == nil
+}
+
+const MaintenanceGroup = "searchlight-maintain"
+
+func (s *Store) Replay() (uint64, []byte) {
+	if s.topic == nil {
+		return 0, nil
+	}
+	return s.topic.Revision, bytes.Clone(s.topic.Incarnation)
 }
 
 func loadHistory(ctx context.Context, kv keyspace, cfg index.Config) (*Store, error) {

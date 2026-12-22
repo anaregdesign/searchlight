@@ -3,7 +3,7 @@
 Run Searchlight in a trusted Go process with access to the Hitch Keyspace for each Namespace. The [Remote client](..) and Direct client both return `*sdk.Client`. Both use the same grants, index implementation, errors and cursor format. The Hitch connection can independently use Hitch Direct or Gateway.
 
 ```sh
-go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.8.0
+go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.9.0
 ```
 
 ## Open a client
@@ -57,4 +57,4 @@ Register `mux.Handle(rt.Handler())` on an HTTPS listener that verifies client ce
 
 Set `Index.MaintenanceEvents` only after provisioning the [Hitch Topic and Group](../../../docs/maintenance.md) for that Keyspace. An enabled Write publishes one marker with the changed heads. A missing grant or insufficient messaging budget can reject the Write. The shared pool schedules reconciliation even when no event arrives.
 
-Keep `searchlight-maintain` running or use `direct.OpenMaintenance(ctx, hc, indexes, metricsReaders)` and start `worker.RunWorkers(ctx, onRetry)` explicitly. Cancel its context and wait for the result on shutdown. In a shared host use `worker.RegisterWorkers(pool, onRetry)`, then drain and join that pool before closing the caller’s Hitch client. Use `worker.Once(ctx)` for one pass. Initialization and maintenance need no cursor key. Fence source and destination during `direct.Rebuild`. See the [runbook](../../../docs/runbook.md).
+Keep `searchlight-maintain` running or use `direct.OpenMaintenance(ctx, hc, indexes, metricsReaders, consumer)` and start `worker.RunWorkers(ctx, onRetry)` explicitly. Cancel its context and wait for the result on shutdown. In a shared host use `worker.RegisterWorkers(pool, onRetry)`, then drain and join that pool and call `worker.ReleaseAssignments(ctx)` before closing the caller’s Hitch client. Use `worker.Once(ctx)` for one pass. Initialization and maintenance need no cursor key. Fence source and destination during `direct.Rebuild`. See the [runbook](../../../docs/runbook.md).

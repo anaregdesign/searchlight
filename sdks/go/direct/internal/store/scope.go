@@ -111,7 +111,7 @@ func (s indexedSpace) Apply(ctx context.Context, req *sdk.ApplyRequest) (*sdk.Ap
 		out.Mutations[i] = &sdk.Mutation{Key: s.key(m.Key), Operation: m.Operation}
 	}
 	for _, pub := range req.Publications {
-		out.Publications = append(out.Publications, &sdk.Publication{Key: s.key(pub.Key), TopicId: pub.TopicId, Payload: pub.Payload, Ordinal: pub.Ordinal})
+		out.Publications = append(out.Publications, &sdk.Publication{Key: s.key(pub.Key), TopicId: pub.TopicId, RoutingRevision: pub.RoutingRevision, Payload: pub.Payload, Ordinal: pub.Ordinal})
 	}
 	if proto.Size(out) > (4<<20)-256 {
 		return nil, index.ErrLimit

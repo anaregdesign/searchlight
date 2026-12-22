@@ -32,7 +32,7 @@ Use one Keyspace per Namespace. On **all** Hitch Stores provision a replay Topic
  "retention_bytes":1048576,"retention_millis":3600000}
 ```
 
-Include all other products in the same cluster policy. See the [Hitch messaging contract](https://github.com/anaregdesign/hitch/blob/v0.23.0/docs/design/messaging.md) for Topic limits, retention and restore. Keep one Topic partition even when the index has several partitions. Avoid protected retention for these hints. An offline worker could otherwise stall Write. Budget space for one Topic per enabled Keyspace.
+Include all other products in the same cluster policy. See the [Hitch messaging contract](https://github.com/anaregdesign/hitch/blob/v0.23.1/docs/design/messaging.md) for Topic limits, retention and restore. Keep one Topic partition even when the index has several partitions. Avoid protected retention for these hints. An offline worker could otherwise stall Write. Budget space for one Topic per enabled Keyspace.
 
 Add `"maintenance_events":true` to each selected registration in `SEARCHLIGHT_INDEXES` on writers and workers. Omit the field on other indexes. Reconcile uncertain writes using the existing version rules. A missing publisher grant, exhausted messaging budget or unavailable Hitch may reject a Write or leave its outcome unknown. Never retry by stripping the notification. At most 16 observed and 16 changed partitions need 64 checks and mutations plus one publication. The encoded request, including the notification, must fit the existing size check.
 

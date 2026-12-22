@@ -189,7 +189,11 @@ func (v *view) write(ps []byte, incoming []change) error {
 	// key shares the entire commit decision, even across shards. A merge
 	// never enters this path. Do not retry an uncertain Apply without it.
 	if v.s.notify {
-		a.Publications = []*sdk.Publication{{TopicId: MaintenanceTopic, Key: a.Mutations[0].Key, Payload: v.s.marker()}}
+		var revision uint64
+		if v.s.topic != nil {
+			revision = v.s.topic.Revision
+		}
+		a.Publications = []*sdk.Publication{{RoutingRevision: revision, TopicId: MaintenanceTopic, Key: a.Mutations[0].Key, Payload: v.s.marker()}}
 	}
 	return v.s.metrics.phase("publish", func() error {
 		_, e := v.s.apply(v.ctx, &a)

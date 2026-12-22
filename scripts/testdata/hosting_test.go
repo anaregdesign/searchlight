@@ -96,7 +96,10 @@ func TestHostedServer(t *testing.T) {
 	done := make(chan error, 1)
 	pool, err := workerpool.New(workerpool.DefaultLimits())
 	must(err)
-	t.Cleanup(func() { pool.Drain(); <-pool.Done() })
+	t.Cleanup(func() {
+		pool.Drain()
+		<-pool.Done()
+	})
 	must(worker.RegisterWorkers(pool))
 	go func() { done <- pool.Run(ctx) }()
 	<-pool.Started()
@@ -260,6 +263,7 @@ func TestHostedServer(t *testing.T) {
 	}
 	pool.Drain()
 	<-pool.Done()
+	must(worker.ReleaseAssignments(ctx))
 	must(worker.Close())
 	must(worker.Close())
 	if err := <-done; err != nil {

@@ -54,6 +54,7 @@ The [schema](../server/internal/config/schema.go) declares the settings below. T
 | `SEARCHLIGHT_MAX_OTHER` | Concurrent slots for other RPCs | searchlight and shared hosts | optional | integer 1 to 1024 | `8` | `8` | false |
 | `SEARCHLIGHT_WORKING_BYTES` | Per-Server admission budget in bytes | searchlight and shared hosts | optional | integer of at least 402653184 | `1073741824` | `1073741824` | false |
 | `SEARCHLIGHT_RPC_TIMEOUT` | RPC timeout subject to earlier request deadlines | searchlight and shared hosts | optional | Go duration from 1ms to 10m | `30s` | `30s` | false |
+| `SEARCHLIGHT_MAINTENANCE_CONSUMER` | Stable unique Consumer per managed maintenance replica. Omit for a random identity | searchlight-maintain and shared maintenance hosts | optional | Hitch identifier | — | `worker` | false |
 | `SEARCHLIGHT_MAINTAIN_ONCE` | Run a single maintenance pass and exit | searchlight-maintain | optional | true or false | `false` | `true` | false |
 | `SEARCHLIGHT_METRICS_LISTEN_ADDR` | Worker HTTPS metrics address. Omit to disable this listener | continuous searchlight-maintain | optional | host:port | — | `127.0.0.1:8081` | false |
 | `SEARCHLIGHT_REBUILD_SOURCE` | Source index registration with an explicit epoch | searchlight-rebuild | required | JSON object | — | `{"name":"articles","namespace":"main","fields":["body"],"epoch":"1234567890abcdef1234567890abcdef"}` | false |

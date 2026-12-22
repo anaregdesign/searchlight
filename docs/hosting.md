@@ -19,7 +19,7 @@ See the [verification record](verification.md) for the assumptions and limits of
 
 ## Example
 
-Install `github.com/anaregdesign/searchlight/server/hosting@v0.8.0` with `go get`. Supply a fresh multiplexer. Configure the HTTPS listener with `tls.RequireAndVerifyClientCert`, TLS 1.3 or later and the client CA certificates from `cfg.ClientCAFile()` alongside other products' roots. Keep the listener's timeouts bounded.
+Install `github.com/anaregdesign/searchlight/server/hosting@v0.9.0` with `go get`. Supply a fresh multiplexer. Configure the HTTPS listener with `tls.RequireAndVerifyClientCert`, TLS 1.3 or later and the client CA certificates from `cfg.ClientCAFile()` alongside other products' roots. Keep the listener's timeouts bounded.
 
 ```go
 package example
@@ -51,4 +51,4 @@ Before opening several products, compare `cfg.Keyspaces()` with other reservatio
 
 ## Shared maintenance
 
-Use `hosting.LoadMaintenance` with the same registrations. Both configurations report sorted, unique reservations through `Keyspaces()`. Open with `hosting.OpenMaintenance` and call `worker.RegisterWorkers(pool)` before running the host’s Camp pool. Each process uses one pool. A failed registration may leave some tasks registered. On any startup failure or shutdown, call `pool.Drain()`, wait for `pool.Done()` to close, then call `worker.Close()`. A premature close returns an error and leaves the pool and its clients intact. See [maintenance](maintenance.md).
+Use `hosting.LoadMaintenance` with the same registrations. Both configurations report sorted, unique reservations through `Keyspaces()`. Open with `hosting.OpenMaintenance` and call `worker.RegisterWorkers(pool)` before running the host’s Camp pool. Each process uses one pool. A failed registration may leave some tasks registered. On any startup failure or shutdown, call `pool.Drain()`, wait for `pool.Done()` to close, call `worker.ReleaseAssignments(ctx)` with the remaining shutdown budget, then call `worker.Close()`. A premature close returns an error and leaves the pool and its clients intact. See [maintenance](maintenance.md).

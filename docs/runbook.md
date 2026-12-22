@@ -8,7 +8,7 @@ Run `scripts/check-hitch.sh direct --serve` from a checkout with Go 1.26.11 or l
 
 ## Configure a deployment
 
-Provision an empty Keyspace for each Namespace, such as `searchlight.main`. Each registration supplies a Namespace. Assign a Hitch grant for every Keyspace to the configured identity. Use the [Hitch v0.19.0 deployment instructions](https://github.com/anaregdesign/hitch/blob/v0.19.0/docs/adopting.md) to provision storage. Prefer release image digests.
+Provision an empty Keyspace for each Namespace, such as `searchlight.main`. Each registration supplies a Namespace. Assign a Hitch grant for every Keyspace to the configured identity. Use the [Hitch v0.23.1 deployment instructions](https://github.com/anaregdesign/hitch/blob/v0.23.1/docs/adopting.md) to provision storage. Prefer release image digests.
 
 See the [configuration reference](configuration.md) for all settings. All commands take no arguments. Grant each process read access only to its own mounted files. In Hitch Direct mode, allow access to every advertised Store origin.
 

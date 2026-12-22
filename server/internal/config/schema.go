@@ -108,6 +108,11 @@ var (
 		format: "Go duration from 1ms to 10m", example: "30s",
 		scope: serving, rule: optional, parse: timeout, fallback: ptr(direct.DefaultLimits().Timeout),
 	})
+	maintenanceConsumer = declare(variable[string]{
+		name: "SEARCHLIGHT_MAINTENANCE_CONSUMER", meaning: "Stable unique Consumer per managed maintenance replica. Omit for a random identity",
+		format: "Hitch identifier", example: "worker",
+		scope: "searchlight-maintain and shared maintenance hosts", rule: optional, parse: consumer,
+	})
 	maintainOnce = declare(variable[bool]{
 		name: "SEARCHLIGHT_MAINTAIN_ONCE", meaning: "Run a single maintenance pass and exit",
 		format: "true or false", example: "true",

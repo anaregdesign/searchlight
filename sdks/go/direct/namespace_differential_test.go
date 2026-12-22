@@ -47,18 +47,16 @@ func TestLeanNamespaces(t *testing.T) {
 					}
 				}
 			}
-			_ = testFeed().consume(t.Context(), d, func(name string) error {
-				if strings.Contains(parts[2], "?") && name == "main.b" {
-					return errPass
-				}
-				return nil
-			}, func(ctx context.Context, token []byte) error {
+			batch, names, _ := testFeed().prepare(t.Context(), d, func(ctx context.Context, token []byte) error {
 				if parts[1] == "false" {
 					return errors.New("fenced")
 				}
 				n += len(d.Events)
 				return nil
-			})
+			}, func() {})
+			for _, name := range names {
+				_ = batch.finish(!strings.Contains(parts[2], "?") || name != "main.b")
+			}
 			got = strconv.Itoa(n)
 		default:
 			t.Fatal(scan.Text())

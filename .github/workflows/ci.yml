@@ -153,6 +153,10 @@ jobs:
           SEARCHLIGHT_TEST_NODE: ${{ matrix.mode == 'direct' && '1' || '0' }}
         run: scripts/check-hitch.sh "${{ matrix.mode }}"
 
+      - name: Exercise the assigned Receiver across nine Store leaders
+        if: matrix.mode == 'direct'
+        run: scripts/check-receiver.sh
+
       - name: Check the comparator and all four scenarios
         if: matrix.mode == 'direct'
         env:
