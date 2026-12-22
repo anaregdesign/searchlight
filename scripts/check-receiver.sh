@@ -43,7 +43,7 @@ cert writer clientAuth URI:spiffe://searchlight.test/writer
 cert operator clientAuth URI:hitch://operator/ops
 cert coordinator clientAuth URI:hitch://coordinator/client
 docker network create ${SEARCHLIGHT_TEST_SUBNET:+--subnet "$SEARCHLIGHT_TEST_SUBNET"} "$name" >/dev/null
-store=ghcr.io/anaregdesign/hitch-store@sha256:7edea250b094cd0192b836593a7e47c1a346f97d0a0b29e5f102b074f2b7532d
+store=ghcr.io/anaregdesign/hitch-store@sha256:0d3f2a8920b3e4d1c63bfec1a3bd72142f0368c76413bdcb5024010b125d0328
 seeds=1=https://store-1:8443,2=https://store-2:8443,3=https://store-3:8443
 incarnation=$(openssl rand -hex 16)
 positions=(searchlight.t{0..8}/searchlight-maintenance/0)

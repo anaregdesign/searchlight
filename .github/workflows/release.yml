@@ -172,6 +172,7 @@ jobs:
       - name: Exercise the published image against Hitch
         env:
           SEARCHLIGHT_TEST_IMAGE: ${{ steps.check.outputs.pinned }}
+          SEARCHLIGHT_TEST_VERSION: ${{ steps.image.outputs.version }}
         run: |
           [[ "$SEARCHLIGHT_TEST_IMAGE" =~ @sha256:[0-9a-f]{64}$ ]]
           scripts/check-hitch.sh
