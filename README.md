@@ -30,7 +30,7 @@ Use Remote to call a Searchlight Server over ConnectRPC. Use Direct to run the s
 | [Go Direct](sdks/go/direct) | `go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.9.1` |
 | [Node.js and Bun](sdks/node) | `npm install --save-exact searchlight-sdk@0.2.0` |
 
-The Remote Go and Node.js 22+ clients support all five methods on Server v0.10.1. The Node.js package includes TypeScript declarations. See [Subprojects](#subprojects) for the wire contract, command installation and independent release tags.
+The Remote Go and Node.js 22+ clients support all five methods on Server v0.10.2. The Node.js package includes TypeScript declarations. See [Subprojects](#subprojects) for the wire contract, command installation and independent release tags.
 
 To share an HTTPS listener with another product, mount the five RPCs through the [hosting package](docs/hosting.md). The host can check readiness and expose protected metrics without mounting the standalone probe routes.
 
@@ -60,10 +60,11 @@ The [service specification](docs/specification.md) covers multilingual matching,
 
 ## Migration
 
-For the Server upgrade from v0.9.0 to v0.10.1 keep existing indexes. Set
+For the Server upgrade from v0.9.0 to v0.10.2 keep existing indexes. Set
 `SEARCHLIGHT_HEALTH_ADDR` on each process that needs probes and use a
 different port for maintenance metrics. Change the probe target and the
-Server image together. The storage format and SDK versions are unchanged.
+Server image together. Server v0.10.2 uses Direct SDK v0.9.1 for maintenance
+assignment release recovery. The storage format and Remote clients are unchanged.
 
 **During v0, even patch releases can change the API or storage format.** Check the [release notes](CHANGELOG.md) and use fresh dedicated Keyspaces with Hitch v0.23.1 for a new deployment.
 
@@ -93,11 +94,11 @@ Each service uses Hitch independently. **Only Searchlight and Hitch are needed f
 | --- | --- | --- |
 | [pb](pb) | `pb/v0.2.0` | Protobuf schema and generated Go bindings for ConnectRPC |
 | [sdks/go](sdks/go) | `sdks/go/v0.4.0` | Go client for applications and [workload runner](docs/benchmarks.md). Depends on pb and transport libraries only |
-| [sdks/go/direct](sdks/go/direct) | `sdks/go/direct/v0.9.0` | Run the search engine in a trusted Go application or mount its ConnectRPC handler |
+| [sdks/go/direct](sdks/go/direct) | `sdks/go/direct/v0.9.1` | Run the search engine in a trusted Go application or mount its ConnectRPC handler |
 | [sdks/node](sdks/node) | `searchlight-sdk@0.2.0` | TypeScript client for Node.js and Bun, built from the same Protobuf schema |
-| [server](server) | `server/v0.10.1` | Public hosting package and four commands for serving, initialization, maintenance and rebuild |
+| [server](server) | `server/v0.10.2` | Public hosting package and four commands for serving, initialization, maintenance and rebuild |
 
-The [Go workspace](go.work) builds all four modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.10.1` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
+The [Go workspace](go.work) builds all four modules together. Each has its own `go.mod` and can be installed separately. Use `go install github.com/anaregdesign/searchlight/server/cmd/...@v0.10.2` for all commands. The [Lean project](formal) verifies model properties and supplies differential tests.
 
 ### Try a query
 

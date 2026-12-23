@@ -1,5 +1,9 @@
 # Changes
 
+## Server v0.10.2
+
+- Use Direct SDK v0.9.1 for bounded maintenance assignment release recovery after shared pool shutdown. Keep existing indexes and registrations; no API, storage format, analyzer, Unicode data or ranking changes.
+
 ## Direct SDK v0.9.1
 
 - Recover an unavailable maintenance assignment release with one individual retry, only after a check of the original owner, generation, epoch, cluster incarnation and routing revision. Keep failures visible when release remains unconfirmed.

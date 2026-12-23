@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/anaregdesign/camp v0.4.0
 	github.com/anaregdesign/hitch/sdk v0.18.0
-	github.com/anaregdesign/searchlight/sdks/go/direct v0.9.0
+	github.com/anaregdesign/searchlight/sdks/go/direct v0.9.1
 )
 
 require (

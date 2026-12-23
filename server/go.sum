@@ -10,8 +10,8 @@ github.com/anaregdesign/searchlight/pb v0.2.0 h1:XVMPGjL0bEZE5fzRvvYdTH+ZTTrqO/P
 github.com/anaregdesign/searchlight/pb v0.2.0/go.mod h1:cXll9RVwGGFLtCo/KlK4EI7sqVVxwMNxEt6+j1E/jVI=
 github.com/anaregdesign/searchlight/sdks/go v0.4.0 h1:ehnMvHktbkBCvoYd1g917xOM2P4aHsQaKflBhj0dCh0=
 github.com/anaregdesign/searchlight/sdks/go v0.4.0/go.mod h1:rKlffCznQVDg6RFZR8mpJSTBQWd6OTGkdCGcmgPytD8=
-github.com/anaregdesign/searchlight/sdks/go/direct v0.9.0 h1:XveTCZYGyxoPLVGkp8UFheuQy5VYluKS3AdgAPNd8aY=
-github.com/anaregdesign/searchlight/sdks/go/direct v0.9.0/go.mod h1:zX6UxUXjJV/E4BYh1XU/aWFJZfWo8RDSDbqLa+lK658=
+github.com/anaregdesign/searchlight/sdks/go/direct v0.9.1 h1:UAGK7VRdolReZq/PD5AuLNTzRU5H1DU0BHRA8VATAgA=
+github.com/anaregdesign/searchlight/sdks/go/direct v0.9.1/go.mod h1:zX6UxUXjJV/E4BYh1XU/aWFJZfWo8RDSDbqLa+lK658=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
