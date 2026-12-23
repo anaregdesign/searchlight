@@ -2,6 +2,7 @@ a a-z a-z0-9_ a-za-z0-9 aad abandon abandoned abandonment abcdef ability aborted
 testmaintenancequeuedackbudget testmaintenanceretryfloorandlostnotification
 testmaintenanceoffsetexpiryscope testmaintenanceregistrationbudget
 testlivemaintenanceidlecounts testlivemaintenancepolicy testlivemaintenancemissedevent
+testreleaserecovery testlivemaintenancerelease
 validates queue nanosecond joined virtual clock one-partition notification-enabled
 replaced missed-event drops wrong-partition two-process
 absence absence-guarded absent absolute abstract accent accents accept acceptance accepted

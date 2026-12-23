@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -227,15 +228,22 @@ func (m *Maintenance) ReleaseAssignments(ctx context.Context) error {
 		}
 	}
 	var observed []hitch.AssignmentPosition
-	for _, feed := range m.feeds {
+	for _, ns := range slices.Sorted(maps.Keys(m.feeds)) {
+		feed := m.feeds[ns]
 		if pin := feed.observed.Load(); pin != nil {
 			observed = append(observed, *pin)
 		}
 	}
+	return releaseObserved(ctx, observed, m.inspect, m.client.ReleaseAssignments)
+}
+
+func releaseObserved(ctx context.Context, observed []hitch.AssignmentPosition,
+	inspect, releaseAssignments func(context.Context, []hitch.AssignmentPosition) ([]hitch.AssignmentResult, error),
+) error {
 	if len(observed) == 0 {
 		return nil
 	}
-	checked, err := m.inspect(ctx, observed)
+	checked, err := inspect(ctx, observed)
 	if err != nil {
 		return err
 	}
@@ -248,29 +256,75 @@ func (m *Maintenance) ReleaseAssignments(ctx context.Context) error {
 	if len(release) == 0 {
 		return nil
 	}
-	results, err := m.client.ReleaseAssignments(ctx, release)
+	results, err := releaseAssignments(ctx, release)
 	if err != nil {
 		return err
 	}
-	var uncertain []hitch.AssignmentPosition
+	type failure struct {
+		pin hitch.AssignmentPosition
+		err error
+	}
+	var uncertain []failure
+	var pins []hitch.AssignmentPosition
 	for i, r := range results {
-		if !r.Confirmed {
-			uncertain = append(uncertain, release[i])
+		if !r.Confirmed || r.Err != nil {
+			uncertain = append(uncertain, failure{release[i], r.Err})
+			pins = append(pins, release[i])
 		}
 	}
 	if len(uncertain) == 0 {
 		return nil
 	}
-	checked, err = m.inspect(ctx, uncertain)
+	checked, err = inspect(ctx, pins)
 	if err != nil {
 		return err
 	}
+	var failures []error
+	report := func(f failure) {
+		cause := f.err
+		if cause == nil {
+			cause = errors.New("missing confirmation")
+		}
+		failures = append(failures, fmt.Errorf("maintenance assignment release unconfirmed for %s: %w", f.pin.Keyspace, cause))
+	}
+	var retried []failure
+	pins = pins[:0]
 	for i, r := range checked {
-		if owns(uncertain[i].Subscription, r.State) {
-			return errors.New("maintenance assignment release unconfirmed")
+		f := uncertain[i]
+		if !owns(f.pin.Subscription, r.State) {
+			continue
+		}
+		if !errors.Is(f.err, hitch.ErrUnavailable) || ctx.Err() != nil {
+			report(f)
+			continue
+		}
+		// Avoid repeating intra-batch contention. The same pin still fences
+		// the retry if ownership changes after this inspection.
+		result, err := releaseAssignments(ctx, []hitch.AssignmentPosition{f.pin})
+		if err == nil && result[0].Confirmed && result[0].Err == nil {
+			continue
+		}
+		if err == nil {
+			err = result[0].Err
+		}
+		retried = append(retried, failure{f.pin, err})
+		pins = append(pins, f.pin)
+	}
+	if len(pins) != 0 {
+		checked, err = inspect(ctx, pins)
+		if err != nil {
+			for _, f := range retried {
+				report(f)
+			}
+			return errors.Join(append(failures, err)...)
+		}
+		for i, r := range checked {
+			if owns(retried[i].pin.Subscription, r.State) {
+				report(retried[i])
+			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
 func owns(pin hitch.Subscription, state *hitch.ClusterInspectResponse) bool {

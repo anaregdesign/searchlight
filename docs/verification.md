@@ -119,6 +119,14 @@ and publication rejection through existing APIs. No product API or dependency
 version changes are needed. Two runtime pools in one test process do not
 establish two-process behavior, real latency, heap bounds or fleet savings.
 
+`TestReleaseRecovery` checks that an unavailable batch result permits a single
+individual retry only for the original assignment. It also checks replacement
+before and during that retry, permission rejection and persistent failure.
+`TestLiveMaintenanceRelease` uses three Stores with one shared shard. After a
+subsequent Write reaches durable ACK in each of ten Namespaces, it stops
+admission and joins the pool. It releases assignments and checks a new epoch
+for every position without changing durable progress.
+
 ### Namespace evidence
 
 [Issue #20](https://github.com/anaregdesign/searchlight/issues/20) · [Namespace](specification.md#namespace) · [Lean model](../formal/Namespaces.lean) · [Go comparison](../sdks/go/direct/namespace_differential_test.go)

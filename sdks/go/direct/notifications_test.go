@@ -305,6 +305,68 @@ func TestReleaseFencing(t *testing.T) {
 	}
 }
 
+func TestReleaseRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		batchErr  error
+		retryErr  error
+		changedAt int
+		wantRetry bool
+		wantErr   error
+	}{
+		{name: "unavailable", batchErr: hitch.ErrUnavailable, wantRetry: true},
+		{name: "replaced before retry", batchErr: hitch.ErrUnavailable, changedAt: 2},
+		{name: "replaced during retry", batchErr: hitch.ErrUnavailable, retryErr: hitch.ErrUnavailable, changedAt: 3, wantRetry: true},
+		{name: "still owned after retry", batchErr: hitch.ErrUnavailable, retryErr: hitch.ErrUnavailable, wantRetry: true, wantErr: hitch.ErrUnavailable},
+		{name: "permission denied", batchErr: hitch.ErrPermissionDenied, wantErr: hitch.ErrPermissionDenied},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			epoch := uint64(3)
+			sub := hitch.Subscription{ClusterIncarnation: []byte("cluster"), Generation: 42, RoutingRevision: 10,
+				Consumer: "one", ExpectedAssignmentEpoch: &epoch}
+			pins := []hitch.AssignmentPosition{{Keyspace: "searchlight.confirmed", Subscription: sub},
+				{Keyspace: "searchlight.uncertain", Subscription: sub}}
+			inspections, releases := 0, 0
+			inspect := func(_ context.Context, positions []hitch.AssignmentPosition) ([]hitch.AssignmentResult, error) {
+				inspections++
+				if inspections != 1 && (len(positions) != 1 || positions[0].Keyspace != pins[1].Keyspace) {
+					t.Fatal("reinspected a confirmed position", positions)
+				}
+				states := make([]hitch.AssignmentResult, len(positions))
+				for i := range states {
+					s := &hitch.ClusterInspectResponse{Incarnation: []byte("cluster"), Generation: 42, RoutingRevision: 10, Epoch: 3, Owner: "one"}
+					if tc.changedAt == inspections {
+						s.Epoch++
+					}
+					states[i] = hitch.AssignmentResult{Confirmed: true, State: s}
+				}
+				return states, nil
+			}
+			release := func(_ context.Context, positions []hitch.AssignmentPosition) ([]hitch.AssignmentResult, error) {
+				releases++
+				if releases == 1 {
+					if len(positions) != 2 {
+						t.Fatal("initial release was not batched", positions)
+					}
+					return []hitch.AssignmentResult{{Confirmed: true}, {Attempted: true, Err: tc.batchErr}}, nil
+				}
+				if releases > 2 || !tc.wantRetry || inspections != 2 || len(positions) != 1 ||
+					positions[0].Keyspace != pins[1].Keyspace || !owns(positions[0].Subscription,
+					&hitch.ClusterInspectResponse{Incarnation: []byte("cluster"), Generation: 42, RoutingRevision: 10, Epoch: 3, Owner: "one"}) {
+					t.Fatal("retry without the verified original pin", positions)
+				}
+				return []hitch.AssignmentResult{{Attempted: true, Confirmed: tc.retryErr == nil, Err: tc.retryErr}}, nil
+			}
+			if err := releaseObserved(t.Context(), pins, inspect, release); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("release error: %v, want %v", err, tc.wantErr)
+			}
+			if (releases == 2) != tc.wantRetry {
+				t.Fatalf("release calls: %d", releases)
+			}
+		})
+	}
+}
+
 func TestStandaloneReceiverIdle(t *testing.T) {
 	for _, n := range []int{0, 1, 24, 256} {
 		synctest.Test(t, func(t *testing.T) {

@@ -49,6 +49,107 @@ func acceptanceClient(t *testing.T) *hitch.Client {
 	return client
 }
 
+func TestLiveMaintenanceRelease(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	client := acceptanceClient(t)
+	regs := make([]Index, 10)
+	positions := make([]hitch.AssignmentPosition, len(regs))
+	for i := range regs {
+		ns := fmt.Sprintf("idle%d", i)
+		regs[i] = Index{Namespace: ns, Name: "release", Fields: []string{"body"}, MaintenanceEvents: true,
+			Writers: []string{"spiffe://searchlight.test/writer"}, Readers: []string{"spiffe://searchlight.test/writer"}}
+		positions[i] = hitch.AssignmentPosition{Keyspace: index.Keyspace(ns), Subscription: hitch.Subscription{
+			TopicID: store.MaintenanceTopic, Group: store.MaintenanceGroup, Consumer: "release-worker",
+		}}
+	}
+	must(Initialize(ctx, client, regs))
+	service, err := Open(ctx, Config{Hitch: client, CursorKey: make([]byte, 32), Indexes: regs})
+	must(err)
+	defer service.Close()
+	writer, err := service.NewClient("spiffe://searchlight.test/writer")
+	must(err)
+	for _, reg := range regs {
+		info, err := writer.DescribeIndex(ctx, reg.Namespace, reg.Name)
+		must(err)
+		for i := range 8 {
+			_, err = writer.Write(ctx, &sdk.WriteRequest{Namespace: reg.Namespace, Index: reg.Name, Epoch: info.Epoch,
+				Changes: []*sdk.Change{sdk.Put(fmt.Sprintf("document-%d", i), 1, &sdk.Field{Name: "body", Text: "event"})}})
+			must(err)
+		}
+	}
+	worker, err := OpenMaintenance(ctx, client, regs, nil, "release-worker")
+	must(err)
+	limits := workerpool.DefaultLimits()
+	limits.Workers = 1
+	pool, err := workerpool.New(limits)
+	must(err)
+	must(worker.RegisterWorkers(pool, func(err error) { t.Logf("maintenance retry: %v", err) }))
+	joined := make(chan error, 1)
+	go func() { joined <- pool.Run(ctx) }()
+	defer func() { pool.Quiesce(); <-pool.Done() }()
+	inspect := func() []hitch.AssignmentResult {
+		t.Helper()
+		states, err := client.InspectMany(ctx, positions)
+		must(err)
+		for i, result := range states {
+			if !result.Confirmed || result.Err != nil {
+				t.Fatalf("%s: inspect unconfirmed: %v", positions[i].Keyspace, result.Err)
+			}
+		}
+		return states
+	}
+	waitACK := func(i int, end uint64) {
+		t.Helper()
+		space, err := client.Keyspace(positions[i].Keyspace)
+		must(err)
+		for {
+			s, err := space.Inspect(ctx, positions[i].Subscription)
+			must(err)
+			if s.Owner == "release-worker" && s.NextOffset == end && s.EndOffset == end {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatalf("%s: native ACK %d not confirmed: %v", positions[i].Keyspace, end, ctx.Err())
+			case <-time.After(30 * time.Millisecond):
+			}
+		}
+	}
+	for i, reg := range regs {
+		waitACK(i, 8)
+		info, err := writer.DescribeIndex(ctx, reg.Namespace, reg.Name)
+		must(err)
+		_, err = writer.Write(ctx, &sdk.WriteRequest{Namespace: reg.Namespace, Index: reg.Name, Epoch: info.Epoch,
+			Changes: []*sdk.Change{sdk.Put("after-start", 1, &sdk.Field{Name: "body", Text: "event"})}})
+		must(err)
+		waitACK(i, 9)
+	}
+	before := inspect()
+	pool.Drain()
+	must(<-joined)
+	cleanup, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	releaseErr := worker.ReleaseAssignments(cleanup)
+	for i, result := range inspect() {
+		s := result.State
+		if s.Owner != "" || s.Epoch != before[i].State.Epoch+1 || s.NextOffset != 9 || s.EndOffset != 9 {
+			t.Errorf("%s: after joined release owner=%q epoch=%d (was %d) offsets=%d/%d",
+				positions[i].Keyspace, s.Owner, s.Epoch, before[i].State.Epoch, s.NextOffset, s.EndOffset)
+		}
+	}
+	must(releaseErr)
+	if !t.Failed() {
+		t.Log("ten Namespaces reached native ACK and released ownership after pool join")
+	}
+}
+
 func TestLiveMaintenancePolicy(t *testing.T) {
 	hc := acceptanceClient(t)
 	registration := func(ns string, events bool) []Index {

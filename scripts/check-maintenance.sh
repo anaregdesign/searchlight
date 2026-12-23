@@ -14,7 +14,7 @@ SEARCHLIGHT_RECEIVER_TRACES="$out/recv" SEARCHLIGHT_MAINTENANCE_TRACES="$out/tra
 grep -q '^--- PASS: TestLeanMaintenance ' "$out/tests"
 grep -q '^--- PASS: TestLeanStageDeadline ' "$out/tests"
 grep -q '^--- PASS: TestLeanReceiver ' "$out/tests"
-go test -race -count=1 -v -run '^Test(ReceiverIdle|StandaloneReceiverIdle|ReleaseFencing|BlockedPass|ExpiryAndReplacement|ReceiverShutdown|NotifyIsolatedReconciliation|DeliveryCoalescesAndConfirmsOnlySuccess|MaintenanceQueuedACKBudget|MaintenanceRetryFloorAndLostNotification|MaintenanceRegistrationBudget|MaintenanceOffsetExpiryScope|MaintenanceReceiverBackoff)$' ./sdks/go/direct | tee "$out/tasks"
-for check in ReceiverIdle StandaloneReceiverIdle ReleaseFencing BlockedPass ExpiryAndReplacement ReceiverShutdown NotifyIsolatedReconciliation DeliveryCoalescesAndConfirmsOnlySuccess MaintenanceQueuedACKBudget MaintenanceRetryFloorAndLostNotification MaintenanceRegistrationBudget MaintenanceOffsetExpiryScope MaintenanceReceiverBackoff; do
+go test -race -count=1 -v -run '^Test(ReceiverIdle|StandaloneReceiverIdle|ReleaseFencing|ReleaseRecovery|BlockedPass|ExpiryAndReplacement|ReceiverShutdown|NotifyIsolatedReconciliation|DeliveryCoalescesAndConfirmsOnlySuccess|MaintenanceQueuedACKBudget|MaintenanceRetryFloorAndLostNotification|MaintenanceRegistrationBudget|MaintenanceOffsetExpiryScope|MaintenanceReceiverBackoff)$' ./sdks/go/direct | tee "$out/tasks"
+for check in ReceiverIdle StandaloneReceiverIdle ReleaseFencing ReleaseRecovery BlockedPass ExpiryAndReplacement ReceiverShutdown NotifyIsolatedReconciliation DeliveryCoalescesAndConfirmsOnlySuccess MaintenanceQueuedACKBudget MaintenanceRetryFloorAndLostNotification MaintenanceRegistrationBudget MaintenanceOffsetExpiryScope MaintenanceReceiverBackoff; do
     grep -q "^--- PASS: Test$check " "$out/tasks"
 done
