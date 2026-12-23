@@ -93,6 +93,32 @@ Namespace cases run separately in `TestReceiverIdle` and `TestStandaloneReceiver
 `TestScopedMarkerPinsRoutingRevision` guards the final Apply against loss
 of the revision during index prefixing.
 
+`TestMaintenanceQueuedACKBudget` holds the only Worker after startup and
+validates duplicate targets before queue admission. It checks one ACK attempt
+at 24 seconds minus one nanosecond and none at equality, after expiry, after
+cancellation or on partial failure. `TestMaintenanceRetryFloorAndLostNotification`
+checks the hint and retry deadlines. `TestMaintenanceOffsetExpiryScope` checks
+that replay expiry schedules only enabled indexes of the affected Namespace.
+`TestMaintenanceRegistrationBudget` accepts the exact declared byte budget
+and rejects one byte less for one and ten Namespaces.
+
+The same live Receiver script also runs `TestLiveMaintenanceIdleCounts`,
+`TestLiveMaintenancePolicy` and `TestLiveMaintenanceMissedEvent` from the
+checkout. The idle comparison uses one empty one-partition index per Namespace,
+one or ten Namespaces and one or two independent runtime pools. Each pool has
+one Worker and 24 MiB. Real Hitch calls finish through a joined test adapter
+outside the virtual clock, so passes take zero virtual time. Including startup,
+30.001 seconds gives 31 polling passes or two notification-enabled passes per
+target. Existing storage histograms count actual maintenance BatchGet and Scan
+calls separately from setup, assignment, transport and probes. Assignment
+readers are replaced only in this comparison; the separate live Receiver test
+checks the real reader. The missed-event case writes eight versions through
+another Store, drops every notification and checks compaction at 30 seconds.
+The policy case checks missing and wrong-partition Topics, separate grants
+and publication rejection through existing APIs. No product API or dependency
+version changes are needed. Two runtime pools in one test process do not
+establish two-process behavior, real latency, heap bounds or fleet savings.
+
 ### Namespace evidence
 
 [Issue #20](https://github.com/anaregdesign/searchlight/issues/20) · [Namespace](specification.md#namespace) · [Lean model](../formal/Namespaces.lean) · [Go comparison](../sdks/go/direct/namespace_differential_test.go)

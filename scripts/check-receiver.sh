@@ -54,6 +54,17 @@ for i in {0..8}; do
   if ((i)); then topics+=','; fi
   topics+='{"keyspace":"searchlight.t'"$i"'","id":"searchlight-maintenance","partitions":1,"publishers":["client"],"groups":{"searchlight-maintain":["client"]},"retention_bytes":1048576,"retention_millis":3600000}'
 done
+for i in {0..9}; do
+  grants+=",coordinator/client=searchlight.idle$i,operator/ops=searchlight.idle$i"
+  topics+=',{"keyspace":"searchlight.idle'"$i"'","id":"searchlight-maintenance","partitions":1,"publishers":["client"],"groups":{"searchlight-maintain":["client"]},"retention_bytes":1048576,"retention_millis":3600000}'
+done
+for ns in missingtopic wrongtopic deniedpub policyok missedevent; do
+  grants+=",coordinator/client=searchlight.$ns,operator/ops=searchlight.$ns"
+done
+topics+=',{"keyspace":"searchlight.wrongtopic","id":"searchlight-maintenance","partitions":2,"publishers":["client"],"groups":{"searchlight-maintain":["client"]},"retention_bytes":1048576,"retention_millis":3600000}'
+topics+=',{"keyspace":"searchlight.deniedpub","id":"searchlight-maintenance","partitions":1,"publishers":["other"],"groups":{"searchlight-maintain":["client"]},"retention_bytes":1048576,"retention_millis":3600000}'
+topics+=',{"keyspace":"searchlight.policyok","id":"searchlight-maintenance","partitions":1,"publishers":["client"],"groups":{"searchlight-maintain":["client"]},"retention_bytes":1048576,"retention_millis":3600000}'
+topics+=',{"keyspace":"searchlight.missedevent","id":"searchlight-maintenance","partitions":1,"publishers":["client"],"groups":{"searchlight-maintain":["client"]},"retention_bytes":1048576,"retention_millis":3600000}'
 topics+=']'
 splits=$(python3 scripts/testdata/leaders.py splits "${positions[@]}")
 for id in {1..9}; do
@@ -75,7 +86,15 @@ done
 python3 scripts/testdata/leaders.py spread --tls "$work/operator" --name "$name" "${positions[@]}"
 python3 scripts/testdata/leaders.py check --tls "$work/operator" --name "$name" "${positions[@]}"
 
+tests='TestLiveReceiver'
+if [[ -z ${SEARCHLIGHT_TEST_VERSION:-} ]]; then
+  tests+='|TestLiveMaintenanceIdleCounts|TestLiveMaintenancePolicy|TestLiveMaintenanceMissedEvent'
+fi
 docker run --rm --name "$name-test" --network "$name" --entrypoint /receiver \
    -v "$work/receiver:/receiver:ro" -v "$work/writer:/writer:ro" -v "$work/operator:/operator:ro" -v "$work/coordinator:/coordinator:ro" \
-   "$store" -test.v -test.timeout=4m -test.run '^TestLiveReceiver$'
+   "$store" -test.v -test.timeout=4m -test.run "^($tests)$" | tee "$work/tests.log"
+IFS='|' read -ra checks <<< "$tests"
+for check in "${checks[@]}"; do
+  grep -q "^--- PASS: $check " "$work/tests.log"
+done
 python3 scripts/testdata/leaders.py check --tls "$work/operator" --name "$name" "${positions[@]}"

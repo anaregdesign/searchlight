@@ -65,18 +65,31 @@ func TestTransactionalNotification(t *testing.T) {
 }
 
 func TestPublicationFailureCannotDowngrade(t *testing.T) {
-	s := newTestStore(t, 1)
-	s.notify = true
-	attempts := 0
-	s.kv.(*memorySpace).before = func(a *hitch.ApplyRequest) error {
-		if len(a.Publications) > 0 {
-			attempts++
-			return hitch.ErrResourceExhausted
-		}
-		return nil
-	}
-	if err := s.Write(t.Context(), []index.Document{putDoc("a", 1, "doc")}); !errors.Is(err, index.ErrLimit) || attempts != 1 || oneHead(t, s).gen != 0 {
-		t.Fatal("invalid downgrade", err, attempts)
+	for _, tc := range []struct {
+		name        string
+		fault, want error
+	}{
+		{"budget", hitch.ErrResourceExhausted, index.ErrLimit},
+		{"publisher-grant", hitch.ErrPermissionDenied, hitch.ErrPermissionDenied},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestStore(t, 1)
+			s.notify = true
+			attempts := 0
+			s.kv.(*memorySpace).before = func(a *hitch.ApplyRequest) error {
+				if len(a.Publications) > 0 {
+					attempts++
+					return tc.fault
+				}
+				if mutates(a, headTag) {
+					t.Fatal("retried without required notification")
+				}
+				return nil
+			}
+			if err := s.Write(t.Context(), []index.Document{putDoc("a", 1, "doc")}); !errors.Is(err, tc.want) || attempts != 1 || oneHead(t, s).gen != 0 {
+				t.Fatal("invalid downgrade", err, attempts)
+			}
+		})
 	}
 }
 
