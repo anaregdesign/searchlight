@@ -1,5 +1,10 @@
 # Changes
 
+## Direct SDK v0.9.1
+
+- Recover an unavailable maintenance assignment release with one individual retry, only after confirming the original owner, generation, epoch, cluster incarnation and routing revision. Keep failures visible when release remains unconfirmed.
+- Shared hosts still drain and join their Camp pool before releasing assignments and closing Hitch. Public APIs, dependency versions, index format, analyzer, Unicode data and ranking are unchanged. Existing indexes need no rebuild.
+
 ## Server v0.10.1
 
 - The release test now resolves the Direct SDK version required by the published Server. Use v0.10.1 for the private probe upgrade. The v0.10.0 workflow required Direct v0.10.0 in error after publishing its image. Both Server versions use Direct v0.9.0 and have identical runtime code.
