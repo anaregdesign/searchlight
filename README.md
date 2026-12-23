@@ -27,7 +27,7 @@ Use Remote to call a Searchlight Server over ConnectRPC. Use Direct to run the s
 | Client | Install |
 | --- | --- |
 | [Go Remote](sdks/go) | `go get github.com/anaregdesign/searchlight/sdks/go@v0.4.0` |
-| [Go Direct](sdks/go/direct) | `go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.9.0` |
+| [Go Direct](sdks/go/direct) | `go get github.com/anaregdesign/searchlight/sdks/go/direct@v0.9.1` |
 | [Node.js and Bun](sdks/node) | `npm install --save-exact searchlight-sdk@0.2.0` |
 
 The Remote Go and Node.js 22+ clients support all five methods on Server v0.10.1. The Node.js package includes TypeScript declarations. See [Subprojects](#subprojects) for the wire contract, command installation and independent release tags.
